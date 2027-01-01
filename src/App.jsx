@@ -21,6 +21,7 @@ export default function App() {
   const [palette, setPalette] = useState(initialPalette)
   const [color, setColor] = useState(initialPalette[0])
   const [dots, setDots] = useState([])
+  const [mode, setMode] = useState('create')
   const [history, setHistory] = useState([])
   const [future, setFuture] = useState([])
   const [copies, setCopies] = useState(4)
@@ -42,11 +43,12 @@ export default function App() {
   function isBlocked(row, col) { const cx = (col + 0.5) * spacing, cy = (row + 0.5) * spacing; return obstacles.some(o => o.shape === 'circle' ? Math.hypot(cx-o.x, cy-o.y) <= o.diameter/2 : cx>=o.x && cx<=o.x+o.width && cy>=o.y && cy<=o.y+o.height) }
   function addObstacle() { const item = obstacleShape === 'circle' ? {id:Date.now(),shape:'circle',x:obstacleX,y:obstacleY,diameter:obstacleD} : {id:Date.now(),shape:'rect',x:obstacleX,y:obstacleY,width:obstacleW,height:obstacleH}; setObstacles(list => [...list,item]) }
   function paint(row, col) {
-    if (row < 0 || col < 0 || row >= rows || col >= cols) return
+    if (mode !== 'create' || row < 0 || col < 0 || row >= rows || col >= cols) return
     if (isBlocked(row, col)) return
     const key = `${row},${col}`
+    const exists = dots.some(d => `${d.row},${d.col}` === key)
     const next = dots.filter(d => `${d.row},${d.col}` !== key)
-    if (color !== 'eraser') next.push({ row, col, color })
+    if (color !== 'eraser' && !exists) next.push({ row, col, color })
     commit(next)
   }
   function undo() {
@@ -94,7 +96,7 @@ export default function App() {
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#"><span className="brand-mark">●</span> DOTCRAFT <i>STUDIO</i></a>
-      <div className="top-actions">
+      <div className="top-actions"><div className="mode-switch"><button className={mode === "create" ? "active" : ""} onClick={() => setMode("create")}>Create</button><button className={mode === "layout" ? "active" : ""} onClick={() => setMode("layout")}>Layout</button></div>
         <button className="quiet" onClick={undo} disabled={!history.length}>Undo</button>
         <button className="quiet" onClick={redo} disabled={!future.length}>Redo</button>
         <button className="quiet" onClick={saveProject}>Save project</button>
@@ -117,29 +119,29 @@ export default function App() {
           {background === 'custom' && <label className="color-picker-row">Background colour <input type="color" value={backgroundColor} onChange={e => setBackgroundColor(e.target.value)}/><span>{backgroundColor.toUpperCase()}</span></label>}
           <label className="checkline"><input type="checkbox" checked={showGrid} onChange={e => setShowGrid(e.target.checked)}/> Show alignment grid</label>
           <div className="stats"><span>{cols} columns</span><span>{rows} rows</span><span>{dots.length} dots</span></div>
-          <div className="panel-heading palette-heading"><span>02 / OBSTACLES</span><b>Blocked areas</b></div>
+          {mode === "layout" && <><div className="panel-heading palette-heading"><span>02 / LAYOUT</span><b>Blocked areas</b></div>
           <p className="obstacle-help">Mark magnets, clips or fittings. Dots cannot be painted inside these areas.</p>
           <div className="segmented"><button className={obstacleShape === 'rect' ? 'selected' : ''} onClick={() => setObstacleShape('rect')}>Rectangle</button><button className={obstacleShape === 'circle' ? 'selected' : ''} onClick={() => setObstacleShape('circle')}>Circle</button></div>
           <div className="obstacle-fields"><label>X position (mm)<input type="number" value={obstacleX} onChange={e => setObstacleX(+e.target.value)}/></label><label>Y position (mm)<input type="number" value={obstacleY} onChange={e => setObstacleY(+e.target.value)}/></label>
           {obstacleShape === 'rect' ? <><label>Width (mm)<input type="number" min="1" value={obstacleW} onChange={e => setObstacleW(+e.target.value)}/></label><label>Height (mm)<input type="number" min="1" value={obstacleH} onChange={e => setObstacleH(+e.target.value)}/></label></> : <label>Diameter (mm)<input type="number" min="1" value={obstacleD} onChange={e => setObstacleD(+e.target.value)}/></label>}</div>
           <button className="add-obstacle" onClick={addObstacle}>Add blocked area</button>
           {obstacles.length > 0 && <div className="obstacle-list">{obstacles.map((o,i) => <div key={o.id}><span>{i + 1}. {o.shape === 'circle' ? 'Circle Ø' + o.diameter : 'Rectangle ' + o.width + ' × ' + o.height} mm · ({o.x}, {o.y})</span><button onClick={() => setObstacles(list => list.filter(x => x.id !== o.id))}>×</button></div>)}</div>}
-          <div className="panel-heading palette-heading"><span>03 / COLOUR</span><b>Paint palette</b></div>
+          </>}{mode === "create" && <><div className="panel-heading palette-heading"><span>02 / CREATE</span><b>Paint palette</b></div>
           <div className="palette">{palette.map(c => <button key={c} title={c} className={color === c ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => setColor(c)}/>)}
             <label className="add-swatch custom-swatch" title="Choose a custom dot colour">+<input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#6f8caa'} onChange={e => { const c=e.target.value; setPalette(p => p.includes(c) ? p : [...p,c]); setColor(c) }}/></label>
           </div>
-          <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Eraser</button><button onClick={() => commit([])}>Clear canvas</button></div>
-          <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>
+          <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Delete dots</button><button onClick={() => commit([])}>Clear canvas</button></div>
+          </>}{mode === "layout" && <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>}
         </aside>
         <section className="editor-area">
-          <div className="editor-toolbar"><div><span className="live-dot"/> EDITOR CANVAS</div><span>{width} × {height} mm · 100% proportions</span></div>
+          <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>
           <div className="canvas-stage">
-            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing)) }}>
+            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode !== "create") return; const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode !== "create" || e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing)) }}>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
               {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} cx={o.x} cy={o.y} r={o.diameter/2} className="obstacle-shape"/> : <rect key={'ob-'+o.id} x={o.x} y={o.y} width={o.width} height={o.height} className="obstacle-shape"/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
             </svg>
           </div>
-          <div className="canvas-foot"><span>Click or drag to paint · Select eraser to remove dots</span><span>DOT PITCH {spacing} MM</span></div>
+          <div className="canvas-foot"><span>{mode === "create" ? "Click an empty cell to add a dot · Click an existing dot to delete it" : "Layout mode · Dot editing is locked"}</span><span>DOT PITCH {spacing} MM</span></div>
           <div className="export-strip"><div><b>Ready to make it real?</b><span>Export your design or prepare an A4 print sheet.</span></div><button onClick={() => downloadText('dotcraft-design.svg', makeSvg(project), 'image/svg+xml')}>Download SVG ↓</button><button className="primary" onClick={() => exportPng(project)}>Download PNG ↓</button></div>
         </section>
       </div>
