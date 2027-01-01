@@ -42,13 +42,15 @@ export default function App() {
   }
   function isBlocked(row, col) { const cx = (col + 0.5) * spacing, cy = (row + 0.5) * spacing; return obstacles.some(o => o.shape === 'circle' ? Math.hypot(cx-o.x, cy-o.y) <= o.diameter/2 : cx>=o.x && cx<=o.x+o.width && cy>=o.y && cy<=o.y+o.height) }
   function addObstacle() { const item = obstacleShape === 'circle' ? {id:Date.now(),shape:'circle',x:obstacleX,y:obstacleY,diameter:obstacleD} : {id:Date.now(),shape:'rect',x:obstacleX,y:obstacleY,width:obstacleW,height:obstacleH}; setObstacles(list => [...list,item]) }
-  function paint(row, col) {
+  function paint(row, col, fromDrag = false) {
     if (mode !== 'create' || row < 0 || col < 0 || row >= rows || col >= cols) return
     if (isBlocked(row, col)) return
     const key = `${row},${col}`
     const exists = dots.some(d => `${d.row},${d.col}` === key)
+    if (exists && fromDrag && color !== 'eraser') return
+    if (exists && color !== 'eraser' && !fromDrag) { commit(dots.filter(d => `${d.row},${d.col}` !== key)); return }
     const next = dots.filter(d => `${d.row},${d.col}` !== key)
-    if (color !== 'eraser' && !exists) next.push({ row, col, color })
+    if (color !== 'eraser') next.push({ row, col, color })
     commit(next)
   }
   function undo() {
@@ -136,7 +138,7 @@ export default function App() {
         <section className="editor-area">
           <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>
           <div className="canvas-stage">
-            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode !== "create") return; const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode !== "create" || e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing)) }}>
+            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode !== "create") return; const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode !== "create" || e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing), true) }}>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
               {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} cx={o.x} cy={o.y} r={o.diameter/2} className="obstacle-shape"/> : <rect key={'ob-'+o.id} x={o.x} y={o.y} width={o.width} height={o.height} className="obstacle-shape"/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
             </svg>
