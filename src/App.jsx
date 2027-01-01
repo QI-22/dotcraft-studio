@@ -125,8 +125,14 @@ export default function App() {
 
   const dotMap = new Map(dots.map(d => [`${d.row},${d.col}`, d.color]))
   function canvasPoint(e) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    return { x: (e.clientX - rect.left) / rect.width * width, y: (e.clientY - rect.top) / rect.height * height }
+    const svg = e.currentTarget
+    const screenPoint = svg.createSVGPoint()
+    screenPoint.x = e.clientX
+    screenPoint.y = e.clientY
+    const matrix = svg.getScreenCTM()
+    if (!matrix) return { x: 0, y: 0 }
+    const point = screenPoint.matrixTransform(matrix.inverse())
+    return { x: point.x, y: point.y }
   }
   function startObstacleDrag(e) {
     const target = e.target.closest('[data-obstacle-id]')
