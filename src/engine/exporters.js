@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf'
 
-export function makeSvg(project, options = {}) {
+export function makeSvg(project) {
   const { width, height, background, spacing, dotDiameter, dots } = project
   const bg = background === 'white' ? '<rect width="100%" height="100%" fill="#fff"/>' : ''
   const circles = dots.map(dot => {
@@ -50,44 +50,56 @@ export function exportPng(project) {
   img.src = url
 }
 
-export function exportA4(project, copies = 1, gap = 5) {
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+export function exportA4(items, gap = 5) {
   const pageW = 210, pageH = 297, margin = 10
   const usableW = pageW - margin * 2, usableH = pageH - margin * 2
-  const cols = Math.max(1, Math.floor((usableW + gap) / (project.width + gap)))
-  const rows = Math.max(1, Math.floor((usableH + gap) / (project.height + gap)))
-  const perPage = cols * rows
-  const totalPages = Math.ceil(copies / perPage)
-  let placed = 0
-  for (let page = 0; page < totalPages; page++) {
-    if (page) pdf.addPage('a4', 'portrait')
-    for (let i = 0; i < perPage && placed < copies; i++, placed++) {
-      const col = i % cols
-      const row = Math.floor(i / cols)
-      const x = margin + col * (project.width + gap)
-      const y = margin + row * (project.height + gap)
-      if (x + project.width > pageW - margin || y + project.height > pageH - margin) continue
-      if (project.background === 'white') {
-        pdf.setFillColor(255, 255, 255)
-        pdf.rect(x, y, project.width, project.height, 'F')
-      }
-      project.dots.forEach(dot => {
-        const cx = x + (dot.col + 0.5) * project.spacing
-        const cy = y + (dot.row + 0.5) * project.spacing
-        pdf.setFillColor(dot.color)
-        pdf.circle(cx, cy, project.dotDiameter / 2, 'F')
-      })
-      pdf.setDrawColor(120)
-      pdf.setLineWidth(0.2)
-      pdf.rect(x, y, project.width, project.height)
+  const copies = items.flatMap(item => Array.from({ length: item.copies }, () => item.project))
+  if (!copies.length) { alert('Add at least one design to the print sheet.'); return }
+  const oversized = copies.find(p => p.width > usableW || p.height > usableH)
+  if (oversized) {
+    alert(`“${oversized.projectName || 'This design'}” is larger than the printable A4 area. Reduce its physical dimensions or use a larger sheet.`)
+    return
+  }
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  let x = margin, y = margin, rowHeight = 0, pageHasDesign = false
+  const newPage = () => {
+    if (pageHasDesign) pdf.addPage('a4', 'portrait')
+    x = margin; y = margin; rowHeight = 0; pageHasDesign = false
+  }
+  for (const project of copies) {
+    if (x + project.width > pageW - margin) {
+      x = margin
+      y += rowHeight + gap
+      rowHeight = 0
     }
+    if (y + project.height > pageH - margin) newPage()
+    if (project.background === 'white') {
+      pdf.setFillColor(255, 255, 255)
+      pdf.rect(x, y, project.width, project.height, 'F')
+    }
+    project.dots.forEach(dot => {
+      const cx = x + (dot.col + 0.5) * project.spacing
+      const cy = y + (dot.row + 0.5) * project.spacing
+      pdf.setFillColor(dot.color)
+      pdf.circle(cx, cy, project.dotDiameter / 2, 'F')
+    })
+    pdf.setDrawColor(150)
+    pdf.setLineWidth(0.2)
+    pdf.rect(x, y, project.width, project.height)
+    x += project.width + gap
+    rowHeight = Math.max(rowHeight, project.height)
+    pageHasDesign = true
+  }
+  const pages = pdf.getNumberOfPages()
+  for (let page = 1; page <= pages; page++) {
+    pdf.setPage(page)
     pdf.setFontSize(7)
     pdf.setTextColor(100)
     pdf.text('DOTCRAFT STUDIO · Print at 100% / Actual size', margin, pageH - 4)
     pdf.setDrawColor(0)
     pdf.setLineWidth(0.25)
-    pdf.line(margin, pageH - 8, margin + 50, pageH - 8)
-    pdf.text('50 mm calibration line', margin, pageH - 1)
+    pdf.line(margin, pageH - 10, margin + 50, pageH - 10)
+    pdf.text('50 mm calibration line', margin, pageH - 2)
   }
   pdf.save('dotcraft-a4-print.pdf')
 }
