@@ -114,7 +114,14 @@ export default function App() {
           <div className="segmented"><button className={background === 'transparent' ? 'selected' : ''} onClick={() => setBackground('transparent')}>Transparent</button><button className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')}>White</button></div>
           <label className="checkline"><input type="checkbox" checked={showGrid} onChange={e => setShowGrid(e.target.checked)}/> Show alignment grid</label>
           <div className="stats"><span>{cols} columns</span><span>{rows} rows</span><span>{dots.length} dots</span></div>
-          <div className="panel-heading palette-heading"><span>02 / COLOUR</span><b>Paint palette</b></div>
+          <div className="panel-heading palette-heading"><span>02 / OBSTACLES</span><b>Blocked areas</b></div>
+          <p className="obstacle-help">Mark magnets, clips or fittings. Dots cannot be painted inside these areas.</p>
+          <div className="segmented"><button className={obstacleShape === 'rect' ? 'selected' : ''} onClick={() => setObstacleShape('rect')}>Rectangle</button><button className={obstacleShape === 'circle' ? 'selected' : ''} onClick={() => setObstacleShape('circle')}>Circle</button></div>
+          <div className="obstacle-fields"><label>X position (mm)<input type="number" value={obstacleX} onChange={e => setObstacleX(+e.target.value)}/></label><label>Y position (mm)<input type="number" value={obstacleY} onChange={e => setObstacleY(+e.target.value)}/></label>
+          {obstacleShape === 'rect' ? <><label>Width (mm)<input type="number" min="1" value={obstacleW} onChange={e => setObstacleW(+e.target.value)}/></label><label>Height (mm)<input type="number" min="1" value={obstacleH} onChange={e => setObstacleH(+e.target.value)}/></label></> : <label>Diameter (mm)<input type="number" min="1" value={obstacleD} onChange={e => setObstacleD(+e.target.value)}/></label>}</div>
+          <button className="add-obstacle" onClick={addObstacle}>Add blocked area</button>
+          {obstacles.length > 0 && <div className="obstacle-list">{obstacles.map((o,i) => <div key={o.id}><span>{i+1}. {o.shape === 'circle' ? 'Circle Ø' + o.diameter : 'Rectangle ' + o.width + ' x ' + o.height} mm · (' + o.x + ', ' + o.y + ')</span><button onClick={() => setObstacles(list => list.filter(x => x.id !== o.id))}>×</button></div>)}</div>}
+          <div className="panel-heading palette-heading"><span>03 / COLOUR</span><b>Paint palette</b></div>
           <div className="palette">{palette.map(c => <button key={c} title={c} className={color === c ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => setColor(c)}/>)}
             <button className="add-swatch" title="Add custom colour" onClick={() => { const c = prompt('Enter a HEX colour', '#6f8caa'); if (/^#[0-9a-f]{6}$/i.test(c || '')) { setPalette(p => [...p, c]); setColor(c) } }}>+</button>
           </div>
