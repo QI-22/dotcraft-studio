@@ -8,7 +8,14 @@ export default function App() {
   const [width, setWidth] = useState(150)
   const [height, setHeight] = useState(120)
   const [spacing, setSpacing] = useState(5)
-  const [diameter, setDiameter] = useState(2.6)
+  const [diameter, setDiameter] = useState(1)
+  const [obstacles, setObstacles] = useState([])
+  const [obstacleShape, setObstacleShape] = useState('rect')
+  const [obstacleX, setObstacleX] = useState(10)
+  const [obstacleY, setObstacleY] = useState(10)
+  const [obstacleW, setObstacleW] = useState(20)
+  const [obstacleH, setObstacleH] = useState(15)
+  const [obstacleD, setObstacleD] = useState(15)
   const [background, setBackground] = useState('transparent')
   const [palette, setPalette] = useState(initialPalette)
   const [color, setColor] = useState(initialPalette[0])
@@ -24,15 +31,18 @@ export default function App() {
 
   const cols = Math.max(1, Math.floor(width / spacing))
   const rows = Math.max(1, Math.floor(height / spacing))
-  const project = useMemo(() => ({ projectName, width, height, spacing, dotDiameter: diameter, background, dots }), [projectName, width, height, spacing, diameter, background, dots])
+  const project = useMemo(() => ({ projectName, width, height, spacing, dotDiameter: diameter, background, dots, obstacles }), [projectName, width, height, spacing, diameter, background, dots, obstacles])
 
   function commit(next) {
     setHistory(h => [...h.slice(-49), dots])
     setFuture([])
     setDots(next)
   }
+  function isBlocked(row, col) { const cx = (col + 0.5) * spacing, cy = (row + 0.5) * spacing; return obstacles.some(o => o.shape === 'circle' ? Math.hypot(cx-o.x, cy-o.y) <= o.diameter/2 : cx>=o.x && cx<=o.x+o.width && cy>=o.y && cy<=o.y+o.height) }
+  function addObstacle() { const item = obstacleShape === 'circle' ? {id:Date.now(),shape:'circle',x:obstacleX,y:obstacleY,diameter:obstacleD} : {id:Date.now(),shape:'rect',x:obstacleX,y:obstacleY,width:obstacleW,height:obstacleH}; setObstacles(list => [...list,item]) }
   function paint(row, col) {
     if (row < 0 || col < 0 || row >= rows || col >= cols) return
+    if (isBlocked(row, col)) return
     const key = `${row},${col}`
     const next = dots.filter(d => `${d.row},${d.col}` !== key)
     if (color !== 'eraser') next.push({ row, col, color })
@@ -70,6 +80,7 @@ export default function App() {
         setDiameter(p.dotDiameter || p.grid.dotDiameter)
         setBackground(p.background || p.canvas.background || 'transparent')
         setDots(p.dots || [])
+        setObstacles(p.obstacles || [])
         if (p.projectName) setProjectName(p.projectName)
         setHistory([]); setFuture([])
       } catch { alert('This project file could not be opened.') }
