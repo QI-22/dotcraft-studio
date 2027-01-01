@@ -7,3 +7,5 @@
 .dot-canvas.layout-mode .obstacle-shape{pointer-events:all;cursor:grab}.dot-canvas.layout-mode .obstacle-shape:active{cursor:grabbing}
 
 .dot-canvas.layout-mode .obstacle-shape.selected{stroke:#b65d43;stroke-width:.8;stroke-dasharray:1.5 .7;fill-opacity:.72}.obstacle-list>div.selected-obstacle{color:#9b513d;background:#f8f3ed}.obstacle-list>div{cursor:pointer}
+
+.image-import{margin-top:20px;padding-top:15px;border-top:1px solid #efeee9}.image-import>b{display:block;font:400 16px Georgia,serif}.image-import>span{display:block;margin-top:5px;font-size:9px;color:#999}.image-import .field-label{margin-top:13px}.image-upload-button{width:100%;margin-top:12px;padding:10px 8px;border:1px solid #333b32;border-radius:3px;background:#333b32;color:#fff;font-size:10px}.image-import p{font-size:9px;line-height:1.55;color:#999;margin:9px 0 0}
