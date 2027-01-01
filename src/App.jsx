@@ -17,6 +17,7 @@ export default function App() {
   const [future, setFuture] = useState([])
   const [copies, setCopies] = useState(4)
   const [gap, setGap] = useState(5)
+  const [printItems, setPrintItems] = useState([])
   const [projectName, setProjectName] = useState('Untitled pattern')
   const [showGrid, setShowGrid] = useState(true)
   const fileInput = useRef(null)
@@ -48,6 +49,10 @@ export default function App() {
     setHistory(h => [...h, dots])
     setDots(future[0])
     setFuture(f => f.slice(1))
+  }
+  function addToPrintSheet() {
+    const snapshot = JSON.parse(JSON.stringify(project))
+    setPrintItems(items => [...items, { id: Date.now() + Math.random(), project: snapshot, copies: 1 }])
   }
   function saveProject() {
     downloadText('dotcraft-project.json', JSON.stringify(project, null, 2), 'application/json')
@@ -118,9 +123,11 @@ export default function App() {
         </section>
       </div>
       <section className="print-panel">
-        <div className="print-title"><div><div className="eyebrow">03 / PRINT WORKSHOP</div><h2>Arrange on A4</h2><p>Repeat this design across an A4 sheet. Every copy keeps its real-world size.</p></div><div className="a4-tag">A4 · 210 × 297 mm</div></div>
-        <div className="print-controls"><label>Number of copies<input type="number" min="1" max="100" value={copies} onChange={e => setCopies(clamp(+e.target.value || 1, 1, 100))}/></label><label>Gap between designs (mm)<input type="number" min="0" max="30" value={gap} onChange={e => setGap(clamp(+e.target.value || 0, 0, 30))}/></label><div className="print-summary">A4 portrait · 10 mm margins · 100% scale</div><button className="primary" onClick={() => exportA4(project, copies, gap)}>Download A4 PDF ↓</button></div>
-        <p className="note">If the design does not fit at its original size, the PDF automatically continues onto another page. Print using “Actual size” or “100%”, not “Fit to page”.</p>
+        <div className="print-title"><div><div className="eyebrow">03 / PRINT WORKSHOP</div><h2>Arrange on A4</h2><p>Add different saved designs, choose how many copies you need, and arrange them together on A4 at their real-world sizes.</p></div><div className="a4-tag">A4 · 210 × 297 mm</div></div>
+        <div className="print-add-row"><button onClick={addToPrintSheet}>＋ Add current design to sheet</button><span>Tip: open another JSON project, then add it too.</span></div>
+        {printItems.length > 0 && <div className="print-list">{printItems.map((item, index) => <div className="print-item" key={item.id}><div><b>{index + 1}. {item.project.projectName || 'Untitled design'}</b><small>{item.project.width} × {item.project.height} mm · {item.project.dots.length} dots</small></div><label>Copies<input type="number" min="1" max="100" value={item.copies} onChange={e => setPrintItems(items => items.map(x => x.id === item.id ? { ...x, copies: clamp(+e.target.value || 1, 1, 100) } : x))}/></label><button className="remove-print" onClick={() => setPrintItems(items => items.filter(x => x.id !== item.id))}>Remove</button></div>)}</div>}
+        <div className="print-controls"><label>Gap between designs (mm)<input type="number" min="0" max="30" value={gap} onChange={e => setGap(clamp(+e.target.value || 0, 0, 30))}/></label><div className="print-summary">A4 portrait · 10 mm margins · 100% scale · {printItems.reduce((n, item) => n + item.copies, 0)} copies queued</div><button className="primary" onClick={() => exportA4(printItems, gap)}>Download A4 PDF ↓</button></div>
+        <p className="note">Designs keep their physical dimensions. If the sheet fills up, more A4 pages are added automatically. Print using “Actual size” or “100%”, not “Fit to page”.</p>
       </section>
     </main>
     <footer>DOTCRAFT STUDIO <span>Made for the joy of making.</span></footer>
