@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { downloadText, exportA4, exportPng, makeSvg } from './engine/exporters'
 
 const initialPalette = ['#d83c4c', '#78a51d', '#e58a9c', '#e6b64c', '#333333', '#ffffff']
@@ -10,6 +10,7 @@ export default function App() {
   const [spacing, setSpacing] = useState(5)
   const [diameter, setDiameter] = useState(1)
   const [obstacles, setObstacles] = useState([])
+  const [selectedObstacleId, setSelectedObstacleId] = useState(null)
   const [obstacleShape, setObstacleShape] = useState('rect')
   const [obstacleX, setObstacleX] = useState(10)
   const [obstacleY, setObstacleY] = useState(10)
@@ -42,7 +43,19 @@ export default function App() {
     setDots(next)
   }
   function isBlocked(row, col) { const cx = (col + 0.5) * spacing, cy = (row + 0.5) * spacing; return obstacles.some(o => o.shape === 'circle' ? Math.hypot(cx-o.x, cy-o.y) <= o.diameter/2 : cx>=o.x && cx<=o.x+o.width && cy>=o.y && cy<=o.y+o.height) }
-  function addObstacle() { const item = obstacleShape === 'circle' ? {id:Date.now(),shape:'circle',x:obstacleX,y:obstacleY,diameter:obstacleD} : {id:Date.now(),shape:'rect',x:obstacleX,y:obstacleY,width:obstacleW,height:obstacleH}; setObstacles(list => [...list,item]) }
+  function addObstacle() { const item = obstacleShape === 'circle' ? {id:Date.now(),shape:'circle',x:obstacleX,y:obstacleY,diameter:obstacleD} : {id:Date.now(),shape:'rect',x:obstacleX,y:obstacleY,width:obstacleW,height:obstacleH}; setObstacles(list => [...list,item]); setSelectedObstacleId(item.id) }
+  function deleteSelectedObstacle() { if (selectedObstacleId == null) return; setObstacles(list => list.filter(o => o.id !== selectedObstacleId)); setSelectedObstacleId(null) }
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (mode !== 'layout' || selectedObstacleId == null || (e.key !== 'Delete' && e.key !== 'Backspace')) return
+      const target = e.target
+      if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(target.tagName))) return
+      e.preventDefault()
+      deleteSelectedObstacle()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [mode, selectedObstacleId])
   function paint(row, col, fromDrag = false) {
     if (mode !== 'create' || row < 0 || col < 0 || row >= rows || col >= cols) return
     if (isBlocked(row, col)) return
@@ -102,10 +115,11 @@ export default function App() {
   }
   function startObstacleDrag(e) {
     const target = e.target.closest('[data-obstacle-id]')
-    if (!target) return
+    if (!target) { setSelectedObstacleId(null); return }
     const id = Number(target.getAttribute('data-obstacle-id'))
     const item = obstacles.find(o => o.id === id)
     if (!item) return
+    setSelectedObstacleId(id)
     const p = canvasPoint(e)
     obstacleDrag.current = { id, offsetX: p.x - item.x, offsetY: p.y - item.y }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -151,12 +165,12 @@ export default function App() {
           <label className="checkline"><input type="checkbox" checked={showGrid} onChange={e => setShowGrid(e.target.checked)}/> Show alignment grid</label>
           <div className="stats"><span>{cols} columns</span><span>{rows} rows</span><span>{dots.length} dots</span></div>
           {mode === "layout" && <><div className="panel-heading palette-heading"><span>02 / LAYOUT</span><b>Blocked areas</b></div>
-          <p className="obstacle-help">Mark magnets, clips or fittings. Drag a blocked area on the canvas to move it. Dots cannot be painted inside these areas.</p>
+          <p className="obstacle-help">Mark magnets, clips or fittings. Click a blocked area to select it, then drag to move. Press Delete or Backspace to remove the selected area. Dots cannot be painted inside these areas.</p>
           <div className="segmented"><button className={obstacleShape === 'rect' ? 'selected' : ''} onClick={() => setObstacleShape('rect')}>Rectangle</button><button className={obstacleShape === 'circle' ? 'selected' : ''} onClick={() => setObstacleShape('circle')}>Circle</button></div>
           <div className="obstacle-fields"><label>X position (mm)<input type="number" value={obstacleX} onChange={e => setObstacleX(+e.target.value)}/></label><label>Y position (mm)<input type="number" value={obstacleY} onChange={e => setObstacleY(+e.target.value)}/></label>
           {obstacleShape === 'rect' ? <><label>Width (mm)<input type="number" min="1" value={obstacleW} onChange={e => setObstacleW(+e.target.value)}/></label><label>Height (mm)<input type="number" min="1" value={obstacleH} onChange={e => setObstacleH(+e.target.value)}/></label></> : <label>Diameter (mm)<input type="number" min="1" value={obstacleD} onChange={e => setObstacleD(+e.target.value)}/></label>}</div>
           <button className="add-obstacle" onClick={addObstacle}>Add blocked area</button>
-          {obstacles.length > 0 && <div className="obstacle-list">{obstacles.map((o,i) => <div key={o.id}><span>{i + 1}. {o.shape === 'circle' ? 'Circle Ø' + o.diameter : 'Rectangle ' + o.width + ' × ' + o.height} mm · ({o.x}, {o.y})</span><button onClick={() => setObstacles(list => list.filter(x => x.id !== o.id))}>×</button></div>)}</div>}
+          {obstacles.length > 0 && <div className="obstacle-list">{obstacles.map((o,i) => <div key={o.id} className={selectedObstacleId === o.id ? 'selected-obstacle' : ''} onClick={() => setSelectedObstacleId(o.id)}><span>{i + 1}. {o.shape === 'circle' ? 'Circle Ø' + o.diameter : 'Rectangle ' + o.width + ' × ' + o.height} mm · ({o.x}, {o.y})</span><button onClick={e => { e.stopPropagation(); setObstacles(list => list.filter(x => x.id !== o.id)); if (selectedObstacleId === o.id) setSelectedObstacleId(null) }}>×</button></div>)}</div>}
           </>}{mode === "create" && <><div className="panel-heading palette-heading"><span>02 / CREATE</span><b>Paint palette</b></div>
           <div className="palette">{palette.map(c => <button key={c} title={c} className={color === c ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => setColor(c)}/>)}
             <label className="add-swatch custom-swatch" title="Choose a custom dot colour">+<input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#6f8caa'} onChange={e => { const c=e.target.value; setPalette(p => p.includes(c) ? p : [...p,c]); setColor(c) }}/></label>
@@ -169,10 +183,10 @@ export default function App() {
           <div className="canvas-stage">
             <svg className={mode === "layout" ? "dot-canvas layout-mode" : "dot-canvas"} viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing)); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null }} onPointerCancel={() => { obstacleDrag.current = null }}>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
-              {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} data-obstacle-id={o.id} cx={o.x} cy={o.y} r={o.diameter/2} className="obstacle-shape"/> : <rect key={'ob-'+o.id} data-obstacle-id={o.id} x={o.x} y={o.y} width={o.width} height={o.height} className="obstacle-shape"/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
+              {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} data-obstacle-id={o.id} cx={o.x} cy={o.y} r={o.diameter/2} className={selectedObstacleId === o.id ? 'obstacle-shape selected' : 'obstacle-shape'}/> : <rect key={'ob-'+o.id} data-obstacle-id={o.id} x={o.x} y={o.y} width={o.width} height={o.height} className={selectedObstacleId === o.id ? 'obstacle-shape selected' : 'obstacle-shape'}/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
             </svg>
           </div>
-          <div className="canvas-foot"><span>{mode === "create" ? "Click an empty cell to add a dot · Click an existing dot to delete it" : "Layout mode · Dot editing is locked"}</span><span>DOT PITCH {spacing} MM</span></div>
+          <div className="canvas-foot"><span>{mode === "create" ? "Click an empty cell to add a dot · Click an existing dot to delete it" : selectedObstacleId != null ? "Block selected · Press Delete to remove" : "Click a block to select · Drag to move · Delete to remove"}</span><span>DOT PITCH {spacing} MM</span></div>
           <div className="export-strip"><div><b>Ready to make it real?</b><span>Export your design or prepare an A4 print sheet.</span></div><button onClick={() => downloadText('dotcraft-design.svg', makeSvg(project), 'image/svg+xml')}>Download SVG ↓</button><button className="primary" onClick={() => exportPng(project)}>Download PNG ↓</button></div>
         </section>
       </div>
