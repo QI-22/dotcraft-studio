@@ -3,3 +3,5 @@
 .color-picker-row{display:flex;align-items:center;gap:9px;margin-top:12px;font-size:10px;color:#777}.color-picker-row input[type=color]{width:34px;height:26px;padding:2px;border:1px solid #ddd;background:#fff;border-radius:3px}.color-picker-row span{font-size:9px;color:#999}.custom-swatch{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer}.custom-swatch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 
 .mode-switch{display:flex;gap:2px;padding:3px;border:1px solid #dedbd3;border-radius:5px;background:#eeede7;margin-right:5px}.top-actions .mode-switch button{padding:8px 12px;border:0;border-radius:3px;background:transparent;color:#777;font-size:11px}.top-actions .mode-switch button.active{background:#fff;color:#30352d;box-shadow:0 1px 4px #00000012;font-weight:700}@media(max-width:850px){.top-actions .mode-switch{margin-right:0}.top-actions .mode-switch button{padding:7px 9px}}
+
+.dot-canvas.layout-mode .obstacle-shape{pointer-events:all;cursor:grab}.dot-canvas.layout-mode .obstacle-shape:active{cursor:grabbing}
