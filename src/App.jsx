@@ -1,0 +1,128 @@
+import { useMemo, useRef, useState } from 'react'
+import { downloadText, exportA4, exportPng, makeSvg } from './engine/exporters'
+
+const initialPalette = ['#d83c4c', '#78a51d', '#e58a9c', '#e6b64c', '#333333', '#ffffff']
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
+
+export default function App() {
+  const [width, setWidth] = useState(150)
+  const [height, setHeight] = useState(120)
+  const [spacing, setSpacing] = useState(5)
+  const [diameter, setDiameter] = useState(2.6)
+  const [background, setBackground] = useState('transparent')
+  const [palette, setPalette] = useState(initialPalette)
+  const [color, setColor] = useState(initialPalette[0])
+  const [dots, setDots] = useState([])
+  const [history, setHistory] = useState([])
+  const [future, setFuture] = useState([])
+  const [copies, setCopies] = useState(4)
+  const [gap, setGap] = useState(5)
+  const [projectName, setProjectName] = useState('Untitled pattern')
+  const [showGrid, setShowGrid] = useState(true)
+  const fileInput = useRef(null)
+
+  const cols = Math.max(1, Math.floor(width / spacing))
+  const rows = Math.max(1, Math.floor(height / spacing))
+  const project = useMemo(() => ({ projectName, width, height, spacing, dotDiameter: diameter, background, dots }), [projectName, width, height, spacing, diameter, background, dots])
+
+  function commit(next) {
+    setHistory(h => [...h.slice(-49), dots])
+    setFuture([])
+    setDots(next)
+  }
+  function paint(row, col) {
+    if (row < 0 || col < 0 || row >= rows || col >= cols) return
+    const key = `${row},${col}`
+    const next = dots.filter(d => `${d.row},${d.col}` !== key)
+    if (color !== 'eraser') next.push({ row, col, color })
+    commit(next)
+  }
+  function undo() {
+    if (!history.length) return
+    setFuture(f => [dots, ...f])
+    setDots(history[history.length - 1])
+    setHistory(h => h.slice(0, -1))
+  }
+  function redo() {
+    if (!future.length) return
+    setHistory(h => [...h, dots])
+    setDots(future[0])
+    setFuture(f => f.slice(1))
+  }
+  function saveProject() {
+    downloadText('dotcraft-project.json', JSON.stringify(project, null, 2), 'application/json')
+  }
+  function loadProject(file) {
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const p = JSON.parse(reader.result)
+        if (!p.canvas && !Number.isFinite(p.width)) throw new Error('Invalid project')
+        setWidth(p.width || p.canvas.width)
+        setHeight(p.height || p.canvas.height)
+        setSpacing(p.spacing || p.grid.spacing)
+        setDiameter(p.dotDiameter || p.grid.dotDiameter)
+        setBackground(p.background || p.canvas.background || 'transparent')
+        setDots(p.dots || [])
+        if (p.projectName) setProjectName(p.projectName)
+        setHistory([]); setFuture([])
+      } catch { alert('This project file could not be opened.') }
+    }
+    reader.readAsText(file)
+  }
+
+  const dotMap = new Map(dots.map(d => [`${d.row},${d.col}`, d.color]))
+  return <div className="app-shell">
+    <header className="topbar">
+      <a className="brand" href="#"><span className="brand-mark">●</span> DOTCRAFT <i>STUDIO</i></a>
+      <div className="top-actions">
+        <button className="quiet" onClick={undo} disabled={!history.length}>Undo</button>
+        <button className="quiet" onClick={redo} disabled={!future.length}>Redo</button>
+        <button className="quiet" onClick={saveProject}>Save project</button>
+        <button className="primary" onClick={() => exportPng(project)}>Download PNG ↓</button>
+      </div>
+    </header>
+    <main>
+      <section className="intro">
+        <div><div className="eyebrow">A LITTLE DOT, A LOT OF POSSIBILITY</div><h1>Make something <em>by hand.</em></h1><p>Design a dot pattern, set its real-world dimensions, then print a guide for your glass or acrylic project.</p></div>
+        <div className="project-name"><label>PROJECT NAME</label><input value={projectName} onChange={e => setProjectName(e.target.value)} /></div>
+      </section>
+      <div className="workspace">
+        <aside className="panel settings">
+          <div className="panel-heading"><span>01 / CANVAS</span><b>Dimensions</b></div>
+          <div className="two-fields"><label>Width <small>mm</small><input type="number" min="10" max="500" value={width} onChange={e => setWidth(clamp(+e.target.value || 10, 10, 500))}/></label><label>Height <small>mm</small><input type="number" min="10" max="500" value={height} onChange={e => setHeight(clamp(+e.target.value || 10, 10, 500))}/></label></div>
+          <label className="field-label">Dot spacing <b>{spacing} mm</b><input type="range" min="2" max="12" step="0.5" value={spacing} onChange={e => setSpacing(+e.target.value)}/></label>
+          <label className="field-label">Dot diameter <b>{diameter} mm</b><input type="range" min="0.5" max={Math.max(1, spacing)} step="0.1" value={Math.min(diameter, spacing)} onChange={e => setDiameter(+e.target.value)}/></label>
+          <div className="field-label">Surface preview</div>
+          <div className="segmented"><button className={background === 'transparent' ? 'selected' : ''} onClick={() => setBackground('transparent')}>Transparent</button><button className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')}>White</button></div>
+          <label className="checkline"><input type="checkbox" checked={showGrid} onChange={e => setShowGrid(e.target.checked)}/> Show alignment grid</label>
+          <div className="stats"><span>{cols} columns</span><span>{rows} rows</span><span>{dots.length} dots</span></div>
+          <div className="panel-heading palette-heading"><span>02 / COLOUR</span><b>Paint palette</b></div>
+          <div className="palette">{palette.map(c => <button key={c} title={c} className={color === c ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => setColor(c)}/>)}
+            <button className="add-swatch" title="Add custom colour" onClick={() => { const c = prompt('Enter a HEX colour', '#6f8caa'); if (/^#[0-9a-f]{6}$/i.test(c || '')) { setPalette(p => [...p, c]); setColor(c) } }}>+</button>
+          </div>
+          <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Eraser</button><button onClick={() => commit([])}>Clear canvas</button></div>
+          <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>
+        </aside>
+        <section className="editor-area">
+          <div className="editor-toolbar"><div><span className="live-dot"/> EDITOR CANVAS</div><span>{width} × {height} mm · 100% proportions</span></div>
+          <div className="canvas-stage">
+            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing)) }}>
+              {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
+              {dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
+            </svg>
+          </div>
+          <div className="canvas-foot"><span>Click or drag to paint · Select eraser to remove dots</span><span>DOT PITCH {spacing} MM</span></div>
+          <div className="export-strip"><div><b>Ready to make it real?</b><span>Export your design or prepare an A4 print sheet.</span></div><button onClick={() => downloadText('dotcraft-design.svg', makeSvg(project), 'image/svg+xml')}>Download SVG ↓</button><button className="primary" onClick={() => exportPng(project)}>Download PNG ↓</button></div>
+        </section>
+      </div>
+      <section className="print-panel">
+        <div className="print-title"><div><div className="eyebrow">03 / PRINT WORKSHOP</div><h2>Arrange on A4</h2><p>Repeat this design across an A4 sheet. Every copy keeps its real-world size.</p></div><div className="a4-tag">A4 · 210 × 297 mm</div></div>
+        <div className="print-controls"><label>Number of copies<input type="number" min="1" max="100" value={copies} onChange={e => setCopies(clamp(+e.target.value || 1, 1, 100))}/></label><label>Gap between designs (mm)<input type="number" min="0" max="30" value={gap} onChange={e => setGap(clamp(+e.target.value || 0, 0, 30))}/></label><div className="print-summary">A4 portrait · 10 mm margins · 100% scale</div><button className="primary" onClick={() => exportA4(project, copies, gap)}>Download A4 PDF ↓</button></div>
+        <p className="note">If the design does not fit at its original size, the PDF automatically continues onto another page. Print using “Actual size” or “100%”, not “Fit to page”.</p>
+      </section>
+    </main>
+    <footer>DOTCRAFT STUDIO <span>Made for the joy of making.</span></footer>
+  </div>
+}
