@@ -143,7 +143,7 @@ export default function App() {
         <aside className="panel settings">
           <div className="panel-heading"><span>01 / CANVAS</span><b>Dimensions</b></div>
           <div className="two-fields"><label>Width <small>mm</small><input type="number" min="10" max="500" value={width} onChange={e => setWidth(clamp(+e.target.value || 10, 10, 500))}/></label><label>Height <small>mm</small><input type="number" min="10" max="500" value={height} onChange={e => setHeight(clamp(+e.target.value || 10, 10, 500))}/></label></div>
-          <label className="field-label">Dot spacing <b>{spacing} mm</b><input type="range" min="2" max="12" step="0.5" value={spacing} onChange={e => setSpacing(+e.target.value)}/></label>
+          <label className="field-label">Dot spacing <b>{spacing} mm</b><input type="range" min="1" max="10.5" step="0.5" value={spacing} onChange={e => setSpacing(+e.target.value)}/></label>
           <label className="field-label">Dot diameter <b>{diameter} mm</b><input type="range" min="0.5" max={Math.max(1, spacing)} step="0.1" value={Math.min(diameter, spacing)} onChange={e => setDiameter(+e.target.value)}/></label>
           <div className="field-label">Surface preview</div>
           <div className="segmented"><button className={background === 'transparent' ? 'selected' : ''} onClick={() => setBackground('transparent')}>Transparent</button><button className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')}>White</button><button className={background === 'custom' ? 'selected' : ''} onClick={() => setBackground('custom')}>Custom</button></div>
