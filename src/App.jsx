@@ -30,6 +30,7 @@ export default function App() {
   const [projectName, setProjectName] = useState('Untitled pattern')
   const [showGrid, setShowGrid] = useState(true)
   const fileInput = useRef(null)
+  const obstacleDrag = useRef(null)
 
   const cols = Math.max(1, Math.floor(width / spacing))
   const rows = Math.max(1, Math.floor(height / spacing))
@@ -95,6 +96,34 @@ export default function App() {
   }
 
   const dotMap = new Map(dots.map(d => [`${d.row},${d.col}`, d.color]))
+  function canvasPoint(e) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return { x: (e.clientX - rect.left) / rect.width * width, y: (e.clientY - rect.top) / rect.height * height }
+  }
+  function startObstacleDrag(e) {
+    const target = e.target.closest('[data-obstacle-id]')
+    if (!target) return
+    const id = Number(target.getAttribute('data-obstacle-id'))
+    const item = obstacles.find(o => o.id === id)
+    if (!item) return
+    const p = canvasPoint(e)
+    obstacleDrag.current = { id, offsetX: p.x - item.x, offsetY: p.y - item.y }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    e.preventDefault()
+  }
+  function moveObstacle(e) {
+    if (!obstacleDrag.current) return
+    const p = canvasPoint(e)
+    const { id, offsetX, offsetY } = obstacleDrag.current
+    setObstacles(list => list.map(o => {
+      if (o.id !== id) return o
+      const minX = o.shape === 'circle' ? o.diameter / 2 : 0
+      const minY = o.shape === 'circle' ? o.diameter / 2 : 0
+      const maxX = o.shape === 'circle' ? width - o.diameter / 2 : width - o.width
+      const maxY = o.shape === 'circle' ? height - o.diameter / 2 : height - o.height
+      return { ...o, x: clamp(p.x - offsetX, minX, Math.max(minX, maxX)), y: clamp(p.y - offsetY, minY, Math.max(minY, maxY)) }
+    }))
+  }
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#"><span className="brand-mark">●</span> DOTCRAFT <i>STUDIO</i></a>
@@ -122,7 +151,7 @@ export default function App() {
           <label className="checkline"><input type="checkbox" checked={showGrid} onChange={e => setShowGrid(e.target.checked)}/> Show alignment grid</label>
           <div className="stats"><span>{cols} columns</span><span>{rows} rows</span><span>{dots.length} dots</span></div>
           {mode === "layout" && <><div className="panel-heading palette-heading"><span>02 / LAYOUT</span><b>Blocked areas</b></div>
-          <p className="obstacle-help">Mark magnets, clips or fittings. Dots cannot be painted inside these areas.</p>
+          <p className="obstacle-help">Mark magnets, clips or fittings. Drag a blocked area on the canvas to move it. Dots cannot be painted inside these areas.</p>
           <div className="segmented"><button className={obstacleShape === 'rect' ? 'selected' : ''} onClick={() => setObstacleShape('rect')}>Rectangle</button><button className={obstacleShape === 'circle' ? 'selected' : ''} onClick={() => setObstacleShape('circle')}>Circle</button></div>
           <div className="obstacle-fields"><label>X position (mm)<input type="number" value={obstacleX} onChange={e => setObstacleX(+e.target.value)}/></label><label>Y position (mm)<input type="number" value={obstacleY} onChange={e => setObstacleY(+e.target.value)}/></label>
           {obstacleShape === 'rect' ? <><label>Width (mm)<input type="number" min="1" value={obstacleW} onChange={e => setObstacleW(+e.target.value)}/></label><label>Height (mm)<input type="number" min="1" value={obstacleH} onChange={e => setObstacleH(+e.target.value)}/></label></> : <label>Diameter (mm)<input type="number" min="1" value={obstacleD} onChange={e => setObstacleD(+e.target.value)}/></label>}</div>
@@ -138,9 +167,9 @@ export default function App() {
         <section className="editor-area">
           <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>
           <div className="canvas-stage">
-            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode !== "create") return; const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode !== "create" || e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing), true) }}>
+            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing)); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null }} onPointerCancel={() => { obstacleDrag.current = null }}>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
-              {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} cx={o.x} cy={o.y} r={o.diameter/2} className="obstacle-shape"/> : <rect key={'ob-'+o.id} x={o.x} y={o.y} width={o.width} height={o.height} className="obstacle-shape"/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
+              {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} data-obstacle-id={o.id} cx={o.x} cy={o.y} r={o.diameter/2} className="obstacle-shape"/> : <rect key={'ob-'+o.id} data-obstacle-id={o.id} x={o.x} y={o.y} width={o.width} height={o.height} className="obstacle-shape"/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
             </svg>
           </div>
           <div className="canvas-foot"><span>{mode === "create" ? "Click an empty cell to add a dot · Click an existing dot to delete it" : "Layout mode · Dot editing is locked"}</span><span>DOT PITCH {spacing} MM</span></div>
