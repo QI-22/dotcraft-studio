@@ -17,6 +17,7 @@ export default function App() {
   const [obstacleH, setObstacleH] = useState(15)
   const [obstacleD, setObstacleD] = useState(15)
   const [background, setBackground] = useState('transparent')
+  const [backgroundColor, setBackgroundColor] = useState('#f3eee5')
   const [palette, setPalette] = useState(initialPalette)
   const [color, setColor] = useState(initialPalette[0])
   const [dots, setDots] = useState([])
@@ -31,7 +32,7 @@ export default function App() {
 
   const cols = Math.max(1, Math.floor(width / spacing))
   const rows = Math.max(1, Math.floor(height / spacing))
-  const project = useMemo(() => ({ projectName, width, height, spacing, dotDiameter: diameter, background, dots, obstacles }), [projectName, width, height, spacing, diameter, background, dots, obstacles])
+  const project = useMemo(() => ({ projectName, width, height, spacing, dotDiameter: diameter, background, backgroundColor, dots, obstacles }), [projectName, width, height, spacing, diameter, background, backgroundColor, dots, obstacles])
 
   function commit(next) {
     setHistory(h => [...h.slice(-49), dots])
@@ -79,6 +80,7 @@ export default function App() {
         setSpacing(p.spacing || p.grid.spacing)
         setDiameter(p.dotDiameter || p.grid.dotDiameter)
         setBackground(p.background || p.canvas.background || 'transparent')
+        setBackgroundColor(p.backgroundColor || '#f3eee5')
         setDots(p.dots || [])
         setObstacles(p.obstacles || [])
         if (p.projectName) setProjectName(p.projectName)
@@ -111,7 +113,8 @@ export default function App() {
           <label className="field-label">Dot spacing <b>{spacing} mm</b><input type="range" min="2" max="12" step="0.5" value={spacing} onChange={e => setSpacing(+e.target.value)}/></label>
           <label className="field-label">Dot diameter <b>{diameter} mm</b><input type="range" min="0.5" max={Math.max(1, spacing)} step="0.1" value={Math.min(diameter, spacing)} onChange={e => setDiameter(+e.target.value)}/></label>
           <div className="field-label">Surface preview</div>
-          <div className="segmented"><button className={background === 'transparent' ? 'selected' : ''} onClick={() => setBackground('transparent')}>Transparent</button><button className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')}>White</button></div>
+          <div className="segmented"><button className={background === 'transparent' ? 'selected' : ''} onClick={() => setBackground('transparent')}>Transparent</button><button className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')}>White</button><button className={background === 'custom' ? 'selected' : ''} onClick={() => setBackground('custom')}>Custom</button></div>
+          {background === 'custom' && <label className="color-picker-row">Background colour <input type="color" value={backgroundColor} onChange={e => setBackgroundColor(e.target.value)}/><span>{backgroundColor.toUpperCase()}</span></label>}
           <label className="checkline"><input type="checkbox" checked={showGrid} onChange={e => setShowGrid(e.target.checked)}/> Show alignment grid</label>
           <div className="stats"><span>{cols} columns</span><span>{rows} rows</span><span>{dots.length} dots</span></div>
           <div className="panel-heading palette-heading"><span>02 / OBSTACLES</span><b>Blocked areas</b></div>
@@ -123,7 +126,7 @@ export default function App() {
           {obstacles.length > 0 && <div className="obstacle-list">{obstacles.map((o,i) => <div key={o.id}><span>{i+1}. {o.shape === 'circle' ? 'Circle Ø' + o.diameter : 'Rectangle ' + o.width + ' x ' + o.height} mm · (' + o.x + ', ' + o.y + ')</span><button onClick={() => setObstacles(list => list.filter(x => x.id !== o.id))}>×</button></div>)}</div>}
           <div className="panel-heading palette-heading"><span>03 / COLOUR</span><b>Paint palette</b></div>
           <div className="palette">{palette.map(c => <button key={c} title={c} className={color === c ? 'swatch active' : 'swatch'} style={{ background: c }} onClick={() => setColor(c)}/>)}
-            <button className="add-swatch" title="Add custom colour" onClick={() => { const c = prompt('Enter a HEX colour', '#6f8caa'); if (/^#[0-9a-f]{6}$/i.test(c || '')) { setPalette(p => [...p, c]); setColor(c) } }}>+</button>
+            <label className="add-swatch custom-swatch" title="Choose a custom dot colour">+<input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#6f8caa'} onChange={e => { const c=e.target.value; setPalette(p => p.includes(c) ? p : [...p,c]); setColor(c) }}/></label>
           </div>
           <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Eraser</button><button onClick={() => commit([])}>Clear canvas</button></div>
           <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>
@@ -131,7 +134,7 @@ export default function App() {
         <section className="editor-area">
           <div className="editor-toolbar"><div><span className="live-dot"/> EDITOR CANVAS</div><span>{width} × {height} mm · 100% proportions</span></div>
           <div className="canvas-stage">
-            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing)) }}>
+            <svg className="dot-canvas" viewBox={`0 0 ${width} ${height}`} style={{ width: 'min(100%, 760px)', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { const svg = e.currentTarget; const rect = svg.getBoundingClientRect(); const x = (e.clientX - rect.left) / rect.width * width; const y = (e.clientY - rect.top) / rect.height * height; paint(Math.floor(y / spacing), Math.floor(x / spacing)); svg.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (e.buttons !== 1) return; const rect = e.currentTarget.getBoundingClientRect(); paint(Math.floor((e.clientY - rect.top) / rect.height * height / spacing), Math.floor((e.clientX - rect.left) / rect.width * width / spacing)) }}>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
               {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} cx={o.x} cy={o.y} r={o.diameter/2} className="obstacle-shape"/> : <rect key={'ob-'+o.id} x={o.x} y={o.y} width={o.width} height={o.height} className="obstacle-shape"/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
             </svg>
