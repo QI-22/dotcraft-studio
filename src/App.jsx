@@ -126,15 +126,21 @@ export default function App() {
   const dotMap = new Map(dots.map(d => [`${d.row},${d.col}`, d.color]))
   function canvasPoint(e) {
     const svg = e.currentTarget
-    const screenPoint = svg.createSVGPoint()
-    screenPoint.x = e.clientX
-    screenPoint.y = e.clientY
-    const matrix = svg.getScreenCTM()
-    if (!matrix) return null
-    const point = screenPoint.matrixTransform(matrix.inverse())
-    // Keep coordinates outside the SVG while dragging; obstacle movement clamps them
-    // to the canvas edge. Paint still rejects out-of-range cells in paint().
-    return { x: point.x, y: point.y }
+    const rect = svg.getBoundingClientRect()
+    const style = window.getComputedStyle(svg)
+    const borderLeft = parseFloat(style.borderLeftWidth) || 0
+    const borderRight = parseFloat(style.borderRightWidth) || 0
+    const borderTop = parseFloat(style.borderTopWidth) || 0
+    const borderBottom = parseFloat(style.borderBottomWidth) || 0
+    const contentWidth = rect.width - borderLeft - borderRight
+    const contentHeight = rect.height - borderTop - borderBottom
+    if (contentWidth <= 0 || contentHeight <= 0) return null
+    // Re-read the rendered bounds for every event so browser zoom and responsive resizing
+    // are reflected immediately. Keep out-of-bounds values while dragging obstacles.
+    return {
+      x: (e.clientX - rect.left - borderLeft) * width / contentWidth,
+      y: (e.clientY - rect.top - borderTop) * height / contentHeight
+    }
   }
   function startObstacleDrag(e) {
     const target = e.target.closest('[data-obstacle-id]')
@@ -207,6 +213,7 @@ export default function App() {
           <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>
           <div className="canvas-stage">
             <svg className={mode === "layout" ? "dot-canvas layout-mode" : "dot-canvas"} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ width: 'min(100%, 760px)', height: 'auto', aspectRatio: `${width} / ${height}`, display: 'block', pointerEvents: 'all', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); if (!p) return; paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing)); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); if (!p) return; paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null }} onPointerCancel={() => { obstacleDrag.current = null }}>
+              <rect x="0" y="0" width={width} height={height} fill="transparent" pointerEvents="all"/>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
               {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} data-obstacle-id={o.id} cx={o.x} cy={o.y} r={o.diameter/2} className={selectedObstacleId === o.id ? 'obstacle-shape selected' : 'obstacle-shape'}/> : <rect key={'ob-'+o.id} data-obstacle-id={o.id} x={o.x} y={o.y} width={o.width} height={o.height} className={selectedObstacleId === o.id ? 'obstacle-shape selected' : 'obstacle-shape'}/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} pointerEvents="none"/>)}
             </svg>
