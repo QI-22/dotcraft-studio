@@ -30,6 +30,8 @@ export default function App() {
   const [printItems, setPrintItems] = useState([])
   const [projectName, setProjectName] = useState('Untitled pattern')
   const [showGrid, setShowGrid] = useState(true)
+  const [imageColorCount, setImageColorCount] = useState(8)
+  const imageInput = useRef(null)
   const fileInput = useRef(null)
   const obstacleDrag = useRef(null)
 
@@ -66,6 +68,35 @@ export default function App() {
     const next = dots.filter(d => `${d.row},${d.col}` !== key)
     if (color !== 'eraser') next.push({ row, col, color })
     commit(next)
+  }
+  async function importImageAsDots(file) {
+    if (!file) return
+    let bitmap
+    try {
+      bitmap = await createImageBitmap(file)
+      const c = document.createElement('canvas')
+      c.width = cols; c.height = rows
+      const ctx = c.getContext('2d')
+      const scale = Math.min(cols / bitmap.width, rows / bitmap.height)
+      const w = bitmap.width * scale, h = bitmap.height * scale
+      ctx.drawImage(bitmap, (cols-w)/2, (rows-h)/2, w, h)
+      const data = ctx.getImageData(0, 0, cols, rows).data
+      const samples = []
+      for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) {
+        const i=(y*cols+x)*4
+        if (data[i+3] < 48 || isBlocked(y,x)) continue
+        samples.push({row:y,col:x,r:data[i],g:data[i+1],b:data[i+2]})
+      }
+      const bins = new Map()
+      samples.forEach(p => { const key=[Math.round(p.r/32)*32,Math.round(p.g/32)*32,Math.round(p.b/32)*32].join(','); bins.set(key,(bins.get(key)||0)+1) })
+      const keys=Array.from(bins.entries()).sort((a,b)=>b[1]-a[1]).slice(0,imageColorCount).map(v=>v[0])
+      const colors=keys.map(key=>'#'+key.split(',').map(v=>Math.max(0,Math.min(255,Number(v))).toString(16).padStart(2,'0')).join(''))
+      const rgb=keys.map(key=>key.split(',').map(Number))
+      const next=samples.map(p=>{ let best=0,dist=Infinity; rgb.forEach((v,j)=>{ const d=(p.r-v[0])**2+(p.g-v[1])**2+(p.b-v[2])**2; if(d<dist){dist=d;best=j} }); return {row:p.row,col:p.col,color:colors[best]} })
+      if (!next.length) { alert('No image pixels fit the current canvas.'); return }
+      commit(next); setPalette(colors); setColor(colors[0]); setMode('create')
+    } catch (error) { console.error(error); alert('Could not process this image. Please try PNG, JPG or WebP.') }
+    finally { if(bitmap) bitmap.close() }
   }
   function undo() {
     if (!history.length) return
@@ -176,6 +207,7 @@ export default function App() {
             <label className="add-swatch custom-swatch" title="Choose a custom dot colour">+<input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#6f8caa'} onChange={e => { const c=e.target.value; setPalette(p => p.includes(c) ? p : [...p,c]); setColor(c) }}/></label>
           </div>
           <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Delete dots</button><button onClick={() => commit([])}>Clear canvas</button></div>
+          <div className="image-import"><b>Turn an image into dots</b><span>Runs locally in your browser</span><label className="field-label">Number of colours <b>{imageColorCount}</b><input type="range" min="2" max="12" step="1" value={imageColorCount} onChange={e => setImageColorCount(+e.target.value)}/></label><button className="image-upload-button" onClick={() => imageInput.current.click()}>Upload image &amp; generate dots</button><input ref={imageInput} type="file" accept="image/*" hidden onChange={e => { const f=e.target.files[0]; if(f) importImageAsDots(f); e.target.value='' }}/><p>Fits the image inside your canvas. Existing dots are replaced; blocked areas stay empty.</p></div>
           </>}{mode === "layout" && <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>}
         </aside>
         <section className="editor-area">
