@@ -52,7 +52,7 @@ export function exportPng(project) {
 
 export function exportA4(items, gap = 5) {
   const pageW = 210, pageH = 297, margin = 10
-  const usableW = pageW - margin * 2, usableH = pageH - margin * 2
+  const usableW = pageW - margin * 2, usableH = pageH - margin - 20
   const copies = items.flatMap(item => Array.from({ length: item.copies }, () => item.project))
   if (!copies.length) { alert('Add at least one design to the print sheet.'); return }
   const oversized = copies.find(p => p.width > usableW || p.height > usableH)
