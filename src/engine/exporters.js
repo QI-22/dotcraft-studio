@@ -74,8 +74,9 @@ export function exportA4(items, gap = 5) {
       rowHeight = 0
     }
     if (y + project.height > pageH - margin) newPage()
-    if (project.background === 'white') {
-      pdf.setFillColor(255, 255, 255)
+    if (project.background === 'white' || project.background === 'custom') {
+      const hex = project.background === 'white' ? '#ffffff' : (project.backgroundColor || '#f3eee5')
+      pdf.setFillColor(parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16))
       pdf.rect(x, y, project.width, project.height, 'F')
     }
     ;(project.obstacles || []).forEach(o => { pdf.setFillColor(220, 218, 210); pdf.setDrawColor(100); if (o.shape === 'circle') pdf.circle(x + o.x, y + o.y, o.diameter / 2, 'FD'); else pdf.rect(x + o.x, y + o.y, o.width, o.height, 'FD') })
