@@ -1,14 +1,15 @@
 import { jsPDF } from 'jspdf'
 
 export function makeSvg(project) {
-  const { width, height, background, spacing, dotDiameter, dots } = project
+  const { width, height, background, spacing, dotDiameter, dots, obstacles = [] } = project
   const bg = background === 'white' ? '<rect width="100%" height="100%" fill="#fff"/>' : ''
+  const blocked = obstacles.map(o => o.shape === 'circle' ? `<circle cx="${o.x}" cy="${o.y}" r="${o.diameter/2}" fill="#d9d6ce" fill-opacity=".55" stroke="#777" stroke-dasharray="1 1"/>` : `<rect x="${o.x}" y="${o.y}" width="${o.width}" height="${o.height}" fill="#d9d6ce" fill-opacity=".55" stroke="#777" stroke-dasharray="1 1"/>`).join('')
   const circles = dots.map(dot => {
     const cx = (dot.col + 0.5) * spacing
     const cy = (dot.row + 0.5) * spacing
     return `<circle cx="${cx}" cy="${cy}" r="${dotDiameter / 2}" fill="${dot.color}"/>`
   }).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">${bg}${circles}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">${bg}${blocked}${circles}</svg>`
 }
 
 export function downloadText(filename, text, type) {
@@ -77,6 +78,7 @@ export function exportA4(items, gap = 5) {
       pdf.setFillColor(255, 255, 255)
       pdf.rect(x, y, project.width, project.height, 'F')
     }
+    ;(project.obstacles || []).forEach(o => { pdf.setFillColor(220, 218, 210); pdf.setDrawColor(100); if (o.shape === 'circle') pdf.circle(x + o.x, y + o.y, o.diameter / 2, 'FD'); else pdf.rect(x + o.x, y + o.y, o.width, o.height, 'FD') })
     project.dots.forEach(dot => {
       const cx = x + (dot.col + 0.5) * project.spacing
       const cy = y + (dot.row + 0.5) * project.spacing
