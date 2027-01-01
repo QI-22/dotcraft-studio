@@ -37,3 +37,5 @@ Print PDF using Actual Size / 100%, not Fit to Page.
 
 ## Deployment
 Hosted on Cloudflare Pages from the `main` branch.
+
+<!-- Pages build trigger: 2027-01-01T07:18:19.115Z -->
