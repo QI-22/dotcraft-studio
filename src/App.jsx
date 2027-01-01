@@ -30,8 +30,7 @@ export default function App() {
   const [printItems, setPrintItems] = useState([])
   const [projectName, setProjectName] = useState('Untitled pattern')
   const [showGrid, setShowGrid] = useState(true)
-  const [imageColorCount, setImageColorCount] = useState(8)
-  const imageInput = useRef(null)
+  const [savedPatterns, setSavedPatterns] = useState(() => { try { return JSON.parse(localStorage.getItem('dotcraft-saved-patterns') || '[]') } catch { return [] } })
   const fileInput = useRef(null)
   const obstacleDrag = useRef(null)
 
@@ -39,6 +38,20 @@ export default function App() {
   const rows = Math.max(1, Math.floor(height / spacing))
   const project = useMemo(() => ({ projectName, width, height, spacing, dotDiameter: diameter, background, backgroundColor, dots, obstacles }), [projectName, width, height, spacing, diameter, background, backgroundColor, dots, obstacles])
 
+  useEffect(() => { localStorage.setItem('dotcraft-saved-patterns', JSON.stringify(savedPatterns)) }, [savedPatterns])
+  function savePattern(slot) {
+    const snapshot = JSON.parse(JSON.stringify(project))
+    setSavedPatterns(list => { const next = [...list]; next[slot] = snapshot; return next })
+  }
+  function loadPattern(slot) {
+    const p = savedPatterns[slot]
+    if (!p) return
+    setProjectName(p.projectName || 'Untitled pattern'); setWidth(p.width || 150); setHeight(p.height || 120)
+    setSpacing(p.spacing || 5); setDiameter(p.dotDiameter || 1); setBackground(p.background || 'transparent')
+    setBackgroundColor(p.backgroundColor || '#f3eee5'); setDots(p.dots || []); setObstacles(p.obstacles || [])
+    setHistory([]); setFuture([]); setSelectedObstacleId(null); setMode('create')
+  }
+  function deletePattern(slot) { setSavedPatterns(list => list.map((p,i) => i === slot ? null : p)) }
   function commit(next) {
     setHistory(h => [...h.slice(-49), dots])
     setFuture([])
@@ -68,35 +81,6 @@ export default function App() {
     const next = dots.filter(d => `${d.row},${d.col}` !== key)
     if (color !== 'eraser') next.push({ row, col, color })
     commit(next)
-  }
-  async function importImageAsDots(file) {
-    if (!file) return
-    let bitmap
-    try {
-      bitmap = await createImageBitmap(file)
-      const c = document.createElement('canvas')
-      c.width = cols; c.height = rows
-      const ctx = c.getContext('2d')
-      const scale = Math.min(cols / bitmap.width, rows / bitmap.height)
-      const w = bitmap.width * scale, h = bitmap.height * scale
-      ctx.drawImage(bitmap, (cols-w)/2, (rows-h)/2, w, h)
-      const data = ctx.getImageData(0, 0, cols, rows).data
-      const samples = []
-      for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) {
-        const i=(y*cols+x)*4
-        if (data[i+3] < 48 || isBlocked(y,x)) continue
-        samples.push({row:y,col:x,r:data[i],g:data[i+1],b:data[i+2]})
-      }
-      const bins = new Map()
-      samples.forEach(p => { const key=[Math.round(p.r/32)*32,Math.round(p.g/32)*32,Math.round(p.b/32)*32].join(','); bins.set(key,(bins.get(key)||0)+1) })
-      const keys=Array.from(bins.entries()).sort((a,b)=>b[1]-a[1]).slice(0,imageColorCount).map(v=>v[0])
-      const colors=keys.map(key=>'#'+key.split(',').map(v=>Math.max(0,Math.min(255,Number(v))).toString(16).padStart(2,'0')).join(''))
-      const rgb=keys.map(key=>key.split(',').map(Number))
-      const next=samples.map(p=>{ let best=0,dist=Infinity; rgb.forEach((v,j)=>{ const d=(p.r-v[0])**2+(p.g-v[1])**2+(p.b-v[2])**2; if(d<dist){dist=d;best=j} }); return {row:p.row,col:p.col,color:colors[best]} })
-      if (!next.length) { alert('No image pixels fit the current canvas.'); return }
-      commit(next); setPalette(colors); setColor(colors[0]); setMode('create')
-    } catch (error) { console.error(error); alert('Could not process this image. Please try PNG, JPG or WebP.') }
-    finally { if(bitmap) bitmap.close() }
   }
   function undo() {
     if (!history.length) return
@@ -207,7 +191,6 @@ export default function App() {
             <label className="add-swatch custom-swatch" title="Choose a custom dot colour">+<input type="color" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#6f8caa'} onChange={e => { const c=e.target.value; setPalette(p => p.includes(c) ? p : [...p,c]); setColor(c) }}/></label>
           </div>
           <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Delete dots</button><button onClick={() => commit([])}>Clear canvas</button></div>
-          <div className="image-import"><b>Turn an image into dots</b><span>Runs locally in your browser</span><label className="field-label">Number of colours <b>{imageColorCount}</b><input type="range" min="2" max="12" step="1" value={imageColorCount} onChange={e => setImageColorCount(+e.target.value)}/></label><button className="image-upload-button" onClick={() => imageInput.current.click()}>Upload image &amp; generate dots</button><input ref={imageInput} type="file" accept="image/*" hidden onChange={e => { const f=e.target.files[0]; if(f) importImageAsDots(f); e.target.value='' }}/><p>Fits the image inside your canvas. Existing dots are replaced; blocked areas stay empty.</p></div>
           </>}{mode === "layout" && <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>}
         </aside>
         <section className="editor-area">
@@ -222,8 +205,9 @@ export default function App() {
           <div className="export-strip"><div><b>Ready to make it real?</b><span>Export your design or prepare an A4 print sheet.</span></div><button onClick={() => downloadText('dotcraft-design.svg', makeSvg(project), 'image/svg+xml')}>Download SVG ↓</button><button className="primary" onClick={() => exportPng(project)}>Download PNG ↓</button></div>
         </section>
       </div>
+      <section className="saved-patterns-panel"><div className="print-title"><div><div className="eyebrow">03 / PATTERN LIBRARY</div><h2>Saved patterns</h2><p>Keep up to 20 designs in this browser. Your patterns stay available when you return on this device.</p></div><div className="a4-tag">{savedPatterns.filter(Boolean).length} / 20 saved</div></div><div className="saved-pattern-grid">{Array.from({length:20},(_,i)=>{const p=savedPatterns[i];return <div className="saved-pattern-slot" key={i}><div className="saved-slot-top"><b>Pattern {String(i+1).padStart(2,'0')}</b><span>{p ? p.projectName : 'Empty slot'}</span></div>{p ? <><small>{p.width} × {p.height} mm · {(p.dots||[]).length} dots</small><div className="saved-slot-actions"><button onClick={()=>loadPattern(i)}>Load</button><button onClick={()=>savePattern(i)}>Update</button><button className="remove-print" onClick={()=>deletePattern(i)}>Delete</button></div></> : <button className="save-slot-button" onClick={()=>savePattern(i)}>＋ Save current pattern</button>}</div>})}</div></section>
       <section className="print-panel">
-        <div className="print-title"><div><div className="eyebrow">03 / PRINT WORKSHOP</div><h2>Arrange on A4</h2><p>Add different saved designs, choose how many copies you need, and arrange them together on A4 at their real-world sizes.</p></div><div className="a4-tag">A4 · 210 × 297 mm</div></div>
+        <div className="print-title"><div><div className="eyebrow">04 / PRINT WORKSHOP</div><h2>Arrange on A4</h2><p>Add different saved designs, choose how many copies you need, and arrange them together on A4 at their real-world sizes.</p></div><div className="a4-tag">A4 · 210 × 297 mm</div></div>
         <div className="print-add-row"><button onClick={addToPrintSheet}>＋ Add current design to sheet</button><span>Tip: open another JSON project, then add it too.</span></div>
         {printItems.length > 0 && <div className="print-list">{printItems.map((item, index) => <div className="print-item" key={item.id}><div><b>{index + 1}. {item.project.projectName || 'Untitled design'}</b><small>{item.project.width} × {item.project.height} mm · {item.project.dots.length} dots</small></div><label>Copies<input type="number" min="1" max="100" value={item.copies} onChange={e => setPrintItems(items => items.map(x => x.id === item.id ? { ...x, copies: clamp(+e.target.value || 1, 1, 100) } : x))}/></label><button className="remove-print" onClick={() => setPrintItems(items => items.filter(x => x.id !== item.id))}>Remove</button></div>)}</div>}
         <div className="print-controls"><label>Gap between designs (mm)<input type="number" min="0" max="30" value={gap} onChange={e => setGap(clamp(+e.target.value || 0, 0, 30))}/></label><div className="print-summary">A4 portrait · 10 mm margins · 100% scale · {printItems.reduce((n, item) => n + item.copies, 0)} copies queued</div><button className="primary" onClick={() => exportA4(printItems, gap)}>Download A4 PDF ↓</button></div>
