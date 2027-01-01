@@ -33,3 +33,7 @@ npm run build
 - A4 PDF with repeated copies, automatic pagination and a 50 mm calibration line
 
 Print PDF using Actual Size / 100%, not Fit to Page.
+
+
+## Deployment
+Hosted on Cloudflare Pages from the `main` branch.
