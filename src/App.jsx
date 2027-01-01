@@ -132,7 +132,8 @@ export default function App() {
     const matrix = svg.getScreenCTM()
     if (!matrix) return null
     const point = screenPoint.matrixTransform(matrix.inverse())
-    if (point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return null
+    // Keep coordinates outside the SVG while dragging; obstacle movement clamps them
+    // to the canvas edge. Paint still rejects out-of-range cells in paint().
     return { x: point.x, y: point.y }
   }
   function startObstacleDrag(e) {
