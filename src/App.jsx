@@ -5,9 +5,9 @@ const initialPalette = ['#d83c4c', '#78a51d', '#e58a9c', '#e6b64c', '#333333', '
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
 
 export default function App() {
-  const [width, setWidth] = useState(150)
-  const [height, setHeight] = useState(120)
-  const [spacing, setSpacing] = useState(5)
+  const [width, setWidth] = useState(80)
+  const [height, setHeight] = useState(100)
+  const [spacing, setSpacing] = useState(1.3)
   const [diameter, setDiameter] = useState(1)
   const [obstacles, setObstacles] = useState([])
   const [selectedObstacleId, setSelectedObstacleId] = useState(null)
@@ -144,6 +144,7 @@ export default function App() {
     if (!item) return
     setSelectedObstacleId(id)
     const p = canvasPoint(e)
+    if (!p) return
     obstacleDrag.current = { id, offsetX: p.x - item.x, offsetY: p.y - item.y }
     e.currentTarget.setPointerCapture(e.pointerId)
     e.preventDefault()
@@ -151,6 +152,7 @@ export default function App() {
   function moveObstacle(e) {
     if (!obstacleDrag.current) return
     const p = canvasPoint(e)
+    if (!p) return
     const { id, offsetX, offsetY } = obstacleDrag.current
     setObstacles(list => list.map(o => {
       if (o.id !== id) return o
