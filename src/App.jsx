@@ -153,21 +153,16 @@ useEffect(() => {
   const dotMap = new Map(dots.map(d => [`${d.row},${d.col}`, d.color]))
   function canvasPoint(e) {
     const svg = e.currentTarget
-    const rect = svg.getBoundingClientRect()
-    const style = window.getComputedStyle(svg)
-    const borderLeft = parseFloat(style.borderLeftWidth) || 0
-    const borderRight = parseFloat(style.borderRightWidth) || 0
-    const borderTop = parseFloat(style.borderTopWidth) || 0
-    const borderBottom = parseFloat(style.borderBottomWidth) || 0
-    const contentWidth = rect.width - borderLeft - borderRight
-    const contentHeight = rect.height - borderTop - borderBottom
-    if (contentWidth <= 0 || contentHeight <= 0) return null
-    // Re-read the rendered bounds for every event so browser zoom and responsive resizing
-    // are reflected immediately. Keep out-of-bounds values while dragging obstacles.
-    return {
-      x: (e.clientX - rect.left - borderLeft) * width / contentWidth,
-      y: (e.clientY - rect.top - borderTop) * height / contentHeight
-    }
+    const screenPoint = svg.createSVGPoint()
+    screenPoint.x = e.clientX
+    screenPoint.y = e.clientY
+    const matrix = svg.getScreenCTM()
+    if (!matrix) return null
+    const point = screenPoint.matrixTransform(matrix.inverse())
+    // Convert the pointer from screen coordinates into the SVG viewBox coordinates.
+    // This remains accurate under the 1.44x interface zoom and responsive resizing.
+    // Keep out-of-bounds values while dragging; paint() rejects invalid grid cells.
+    return { x: point.x, y: point.y }
   }
   function startObstacleDrag(e) {
     const target = e.target.closest('[data-obstacle-id]')
