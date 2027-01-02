@@ -59,8 +59,9 @@ main{max-width:1480px;padding-left:38px;padding-right:38px}
 }
 
 
-/* Scale the complete interface uniformly to 120% */
+/* Keep the overall interface at 144%, while restoring the Create editor to 100%. */
 #root{zoom:1.44}
+.editor-area.create-editor{zoom:0.6944444444;width:144%}
 @media(max-width:850px){
   #root{zoom:1.44}
   main{padding-left:14px;padding-right:14px}
