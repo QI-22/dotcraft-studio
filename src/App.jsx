@@ -74,6 +74,13 @@ export default function App() {
       return
     }
     const dc=action==='left'?-1:action==='right'?1:0, dr=action==='up'?-1:action==='down'?1:0
+    if (floatingCopy.length) {
+      const moved = floatingCopy.map(d=>({...d,col:d.col+dc,row:d.row+dr}))
+      if (moved.some(d=>d.col<0||d.col>=cols||d.row<0||d.row>=rows)) return
+      setFloatingCopy(moved)
+      setSelectedDots(moved.map(d=>String(d.row)+','+String(d.col)))
+      return
+    }
     const moved=chosen.map(d=>({...d,col:d.col+dc,row:d.row+dr}))
     const moving=new Set(chosen.map(d=>`${d.row},${d.col}`))
     if(moved.some(d=>d.col<0||d.col>=cols||d.row<0||d.row>=rows||isBlocked(d.row,d.col)||dots.some(o=>!moving.has(`${o.row},${o.col}`)&&o.row===d.row&&o.col===d.col))) return
@@ -239,7 +246,8 @@ useEffect(() => {
     const dr = row - drag.startRow
     if (dc === 0 && dr === 0) return
     const moved = drag.chosen.map(d => ({ ...d, col: d.col + dc, row: d.row + dr }))
-    if (moved.some(d => d.col < 0 || d.col >= cols || d.row < 0 || d.row >= rows || isBlocked(d.row, d.col))) return
+    // Move the complete selected pattern as one floating object; underlying dots do not block it.
+    if (moved.some(d => d.col < 0 || d.col >= cols || d.row < 0 || d.row >= rows)) return
     drag.moved = true
     drag.deltaCol = dc
     drag.deltaRow = dr
@@ -247,16 +255,22 @@ useEffect(() => {
   }
   function finishSelectedDrag() {
     const drag = selectedDrag.current
-    if (!drag) return
-    if (drag.moved) {
-      const placed = floatingCopy.map(d => ({ ...d }))
-      const covered = new Set(placed.map(d => String(d.row)+','+String(d.col)))
-      setHistory(h => [...h.slice(-49), drag.originalDots])
-      setFuture([])
-      setDots([...drag.others.filter(d => !covered.has(String(d.row)+','+String(d.col))), ...placed])
-      setSelectedDots(placed.map(d => String(d.row)+','+String(d.col)))
-      setFloatingCopy([])
-    }
+    if (drag?.moved) setSelectedDots(floatingCopy.map(d => String(d.row)+','+String(d.col)))
+    selectedDrag.current = null
+  }
+  function confirmFloatingCopy() {
+    if (!floatingCopy.length) return
+    const placed = floatingCopy.map(d => ({ ...d }))
+    const covered = new Set(placed.map(d => String(d.row)+','+String(d.col)))
+    setHistory(h => [...h.slice(-49), dots])
+    setFuture([])
+    setDots([...dots.filter(d => !covered.has(String(d.row)+','+String(d.col))), ...placed])
+    setSelectedDots(placed.map(d => String(d.row)+','+String(d.col)))
+    setFloatingCopy([])
+  }
+  function cancelFloatingCopy() {
+    setFloatingCopy([])
+    setSelectedDots([])
     selectedDrag.current = null
   }
   return <div className="app-shell">
@@ -300,7 +314,7 @@ useEffect(() => {
           </>}{mode === "layout" && <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>}
         </aside>
         <section className={mode === "create" ? "editor-area create-editor" : "editor-area"}>
-          <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>{mode === "create" && <div className="selection-tools"><button className={selectionMode ? "selected-tool" : ""} onClick={() => { setSelectionMode(v => !v); setSelectionBox(null); setSelectedDots([]) }}>{selectionMode ? "Cancel selection" : "Select area"}</button>{selectedDots.length > 0 && <><span>{selectedDots.length} dots selected</span><button onClick={() => selectedDotAction("copy")}>Copy + offset</button><button onClick={() => selectedDotAction("recolor")}>Apply colour</button><button onClick={() => selectedDotAction("left")}>←</button><button onClick={() => selectedDotAction("right")}>→</button><button onClick={() => selectedDotAction("up")}>↑</button><button onClick={() => selectedDotAction("down")}>↓</button><button onClick={() => selectedDotAction("delete")}>Delete</button></>}</div>}
+          <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>{mode === "create" && <div className="selection-tools"><button className={selectionMode ? "selected-tool" : ""} onClick={() => { setSelectionMode(v => !v); setSelectionBox(null); setSelectedDots([]) }}>{selectionMode ? "Cancel selection" : "Select area"}</button>{selectedDots.length > 0 && <><span>{floatingCopy.length ? floatingCopy.length + " dots · floating" : selectedDots.length + " dots selected"}</span>{floatingCopy.length ? <><button className="primary" onClick={confirmFloatingCopy}>Confirm placement</button><button onClick={cancelFloatingCopy}>Cancel</button></> : <button onClick={() => selectedDotAction("copy")}>Copy + offset</button>}<button onClick={() => selectedDotAction("recolor")}>Apply colour</button><button onClick={() => selectedDotAction("left")}>←</button><button onClick={() => selectedDotAction("right")}>→</button><button onClick={() => selectedDotAction("up")}>↑</button><button onClick={() => selectedDotAction("down")}>↓</button><button onClick={() => selectedDotAction("delete")}>Delete</button></>}</div>}
           <div className="canvas-stage">
             <svg className={mode === "layout" ? "dot-canvas layout-mode" : "dot-canvas"} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ width: 'min(100%, 760px)', height: 'auto', aspectRatio: `${width} / ${height}`, display: 'block', pointerEvents: 'all', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); if (!p) return; if (selectionMode) { setSelectionBox({ x1:p.x, y1:p.y, x2:p.x, y2:p.y }); e.currentTarget.setPointerCapture(e.pointerId); return } const row=Math.floor(p.y/spacing), col=Math.floor(p.x/spacing), key=`${row},${col}`; if (selectedDots.includes(key)) { const chosen=floatingCopy.length?floatingCopy:dots.filter(d=>selectedDots.includes(String(d.row)+','+String(d.col))); selectedDrag.current={startRow:row,startCol:col,chosen,others:dots,originalDots:dots,moved:false}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); return } paint(row,col); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (selectedDrag.current) { moveSelectedDots(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); if (!p) return; if (selectionMode && selectionBox) { setSelectionBox(box => box ? { ...box, x2:p.x, y2:p.y } : null); return } paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null; finishSelectedDrag(); if (selectionBox) { const minX=Math.min(selectionBox.x1,selectionBox.x2), maxX=Math.max(selectionBox.x1,selectionBox.x2), minY=Math.min(selectionBox.y1,selectionBox.y2), maxY=Math.max(selectionBox.y1,selectionBox.y2); setSelectedDots(dots.filter(d => { const x=(d.col+.5)*spacing,y=(d.row+.5)*spacing; return x>=minX && x<=maxX && y>=minY && y<=maxY }).map(d => `${d.row},${d.col}`)); setSelectionBox(null) } }} onPointerCancel={() => { obstacleDrag.current = null; finishSelectedDrag() }}>
               <rect x="0" y="0" width={width} height={height} fill="transparent" pointerEvents="all"/>
