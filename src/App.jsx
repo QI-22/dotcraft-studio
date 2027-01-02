@@ -153,16 +153,48 @@ useEffect(() => {
   const dotMap = new Map(dots.map(d => [`${d.row},${d.col}`, d.color]))
   function canvasPoint(e) {
     const svg = e.currentTarget
-    const screenPoint = svg.createSVGPoint()
-    screenPoint.x = e.clientX
-    screenPoint.y = e.clientY
-    const matrix = svg.getScreenCTM()
-    if (!matrix) return null
-    const point = screenPoint.matrixTransform(matrix.inverse())
-    // Convert the pointer from screen coordinates into the SVG viewBox coordinates.
-    // This remains accurate under the 1.44x interface zoom and responsive resizing.
-    // Keep out-of-bounds values while dragging; paint() rejects invalid grid cells.
-    return { x: point.x, y: point.y }
+    const rect = svg.getBoundingClientRect()
+    const style = window.getComputedStyle(svg)
+    const borderLeft = parseFloat(style.borderLeftWidth) || 0
+    const borderRight = parseFloat(style.borderRightWidth) || 0
+    const borderTop = parseFloat(style.borderTopWidth) || 0
+    const borderBottom = parseFloat(style.borderBottomWidth) || 0
+
+    // Use the rendered SVG content box and its viewBox directly. This avoids
+    // relying on Safari's SVG screen-CTM behaviour when the page uses CSS zoom.
+    const contentWidth = rect.width - borderLeft - borderRight
+    const contentHeight = rect.height - borderTop - borderBottom
+    const viewBox = svg.viewBox.baseVal
+    if (!viewBox || !viewBox.width || !viewBox.height || contentWidth <= 0 || contentHeight <= 0) return null
+
+    const preserve = (svg.getAttribute('preserveAspectRatio') || 'xMidYMid meet').trim()
+    let scaleX = contentWidth / viewBox.width
+    let scaleY = contentHeight / viewBox.height
+    let offsetX = 0
+    let offsetY = 0
+
+    if (!preserve.startsWith('none')) {
+      const scale = preserve.includes('slice') ? Math.max(scaleX, scaleY) : Math.min(scaleX, scaleY)
+      scaleX = scale
+      scaleY = scale
+      const renderedWidth = viewBox.width * scale
+      const renderedHeight = viewBox.height * scale
+      const remainingX = contentWidth - renderedWidth
+      const remainingY = contentHeight - renderedHeight
+      if (preserve.includes('xMin')) offsetX = 0
+      else if (preserve.includes('xMax')) offsetX = remainingX
+      else offsetX = remainingX / 2
+      if (preserve.includes('YMin')) offsetY = 0
+      else if (preserve.includes('YMax')) offsetY = remainingY
+      else offsetY = remainingY / 2
+    }
+
+    const localX = e.clientX - rect.left - borderLeft - offsetX
+    const localY = e.clientY - rect.top - borderTop - offsetY
+    return {
+      x: viewBox.x + localX / scaleX,
+      y: viewBox.y + localY / scaleY
+    }
   }
   function startObstacleDrag(e) {
     const target = e.target.closest('[data-obstacle-id]')
