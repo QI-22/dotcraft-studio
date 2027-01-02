@@ -66,8 +66,9 @@ export default function App() {
     if (action === 'delete') { commit(others); setSelectedDots([]); return }
     if (action === 'recolor') { if (color !== 'eraser') commit([...others,...chosen.map(d=>({...d,color}))]); return }
     if (action === 'copy') {
-      const occupied = new Set(dots.map(d=>`${d.row},${d.col}`))
-      const copied = chosen.map(d=>({...d,col:d.col+1})).filter(d=>d.col<cols&&d.row<rows&&!occupied.has(`${d.row},${d.col}`)&&!isBlocked(d.row,d.col))
+      // Treat the duplicate as a floating top layer: it may initially overlap
+      // existing dots and remains selected so it can be moved independently.
+      const copied = chosen.map(d=>({...d,col:Math.min(cols - 1, d.col + 1)})).filter(d=>d.col>=0&&d.row>=0&&d.row<rows)
       if (!copied.length) return
       commit([...dots,...copied]); setSelectedDots(copied.map(d=>`${d.row},${d.col}`)); return
     }
@@ -237,13 +238,15 @@ useEffect(() => {
     const dr = row - drag.startRow
     if (dc === 0 && dr === 0) return
     const moved = drag.chosen.map(d => ({ ...d, col: d.col + dc, row: d.row + dr }))
-    const moving = new Set(drag.chosen.map(d => `${d.row},${d.col}`))
-    const occupied = drag.others.some(o => moved.some(d => o.row === d.row && o.col === d.col))
-    if (moved.some(d => d.col < 0 || d.col >= cols || d.row < 0 || d.row >= rows || isBlocked(d.row, d.col)) || occupied) return
+    if (moved.some(d => d.col < 0 || d.col >= cols || d.row < 0 || d.row >= rows || isBlocked(d.row, d.col))) return
+    // The dragged copy is the top layer. Remove any underlying dots it covers,
+    // regardless of their colour, then render the moving selection above them.
+    const covered = new Set(moved.map(d => `${d.row},${d.col}`))
+    const visibleOthers = drag.others.filter(o => !covered.has(`${o.row},${o.col}`))
     drag.moved = true
     drag.deltaCol = dc
     drag.deltaRow = dr
-    setDots([...drag.others, ...moved])
+    setDots([...visibleOthers, ...moved])
   }
   function finishSelectedDrag() {
     const drag = selectedDrag.current
