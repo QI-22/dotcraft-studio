@@ -195,8 +195,10 @@ useEffect(() => {
     // Safari can report pointer coordinates in the pre-zoom coordinate space
     // while the SVG bounding box reflects the CSS zoom applied to #root.
     // Compensate for that page-level zoom when mapping pointer deltas.
+    // Create mode is visually restored to 100% by cancelling the root zoom.
+    // Layout mode remains at the global 144% scale.
     const root = document.getElementById('root')
-    const pageZoom = parseFloat(window.getComputedStyle(root).zoom) || 1
+    const pageZoom = mode === 'create' ? 1 : (parseFloat(window.getComputedStyle(root).zoom) || 1)
     return {
       x: viewBox.x + (localX * pageZoom) / scaleX,
       y: viewBox.y + (localY * pageZoom) / scaleY
@@ -269,7 +271,7 @@ useEffect(() => {
           <div className="palette-tools"><button onClick={() => setColor('eraser')} className={color === 'eraser' ? 'selected-tool' : ''}>⌫ Delete dots</button><button onClick={() => commit([])}>Clear canvas</button></div>
           </>}{mode === "layout" && <div className="import-row"><button onClick={() => fileInput.current?.click()}>Import project JSON</button><input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={e => loadProject(e.target.files?.[0])}/></div>}
         </aside>
-        <section className="editor-area">
+        <section className={mode === "create" ? "editor-area create-editor" : "editor-area"}>
           <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>{mode === "create" && <div className="selection-tools"><button className={selectionMode ? "selected-tool" : ""} onClick={() => { setSelectionMode(v => !v); setSelectionBox(null); setSelectedDots([]) }}>{selectionMode ? "Cancel selection" : "Select area"}</button>{selectedDots.length > 0 && <><span>{selectedDots.length} dots selected</span><button onClick={() => selectedDotAction("copy")}>Copy + offset</button><button onClick={() => selectedDotAction("recolor")}>Apply colour</button><button onClick={() => selectedDotAction("left")}>←</button><button onClick={() => selectedDotAction("right")}>→</button><button onClick={() => selectedDotAction("up")}>↑</button><button onClick={() => selectedDotAction("down")}>↓</button><button onClick={() => selectedDotAction("delete")}>Delete</button></>}</div>}
           <div className="canvas-stage">
             <svg className={mode === "layout" ? "dot-canvas layout-mode" : "dot-canvas"} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ width: 'min(100%, 760px)', height: 'auto', aspectRatio: `${width} / ${height}`, display: 'block', pointerEvents: 'all', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); if (!p) return; if (selectionMode) { setSelectionBox({ x1:p.x, y1:p.y, x2:p.x, y2:p.y }); e.currentTarget.setPointerCapture(e.pointerId); return } paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing)); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); if (!p) return; if (selectionMode && selectionBox) { setSelectionBox(box => box ? { ...box, x2:p.x, y2:p.y } : null); return } paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null; if (selectionBox) { const minX=Math.min(selectionBox.x1,selectionBox.x2), maxX=Math.max(selectionBox.x1,selectionBox.x2), minY=Math.min(selectionBox.y1,selectionBox.y2), maxY=Math.max(selectionBox.y1,selectionBox.y2); setSelectedDots(dots.filter(d => { const x=(d.col+.5)*spacing,y=(d.row+.5)*spacing; return x>=minX && x<=maxX && y>=minY && y<=maxY }).map(d => `${d.row},${d.col}`)); setSelectionBox(null) } }} onPointerCancel={() => { obstacleDrag.current = null }}>
