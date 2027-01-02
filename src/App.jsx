@@ -191,9 +191,15 @@ useEffect(() => {
 
     const localX = e.clientX - rect.left - borderLeft - offsetX
     const localY = e.clientY - rect.top - borderTop - offsetY
+
+    // Safari can report pointer coordinates in the pre-zoom coordinate space
+    // while the SVG bounding box reflects the CSS zoom applied to #root.
+    // Compensate for that page-level zoom when mapping pointer deltas.
+    const root = document.getElementById('root')
+    const pageZoom = parseFloat(window.getComputedStyle(root).zoom) || 1
     return {
-      x: viewBox.x + localX / scaleX,
-      y: viewBox.y + localY / scaleY
+      x: viewBox.x + (localX * pageZoom) / scaleX,
+      y: viewBox.y + (localY * pageZoom) / scaleY
     }
   }
   function startObstacleDrag(e) {
