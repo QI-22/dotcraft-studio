@@ -226,6 +226,35 @@ useEffect(() => {
       return { ...o, x: clamp(p.x - offsetX, minX, Math.max(minX, maxX)), y: clamp(p.y - offsetY, minY, Math.max(minY, maxY)) }
     }))
   }
+  function moveSelectedDots(e) {
+    const drag = selectedDrag.current
+    if (!drag) return
+    const p = canvasPoint(e)
+    if (!p) return
+    const col = Math.floor(p.x / spacing)
+    const row = Math.floor(p.y / spacing)
+    const dc = col - drag.startCol
+    const dr = row - drag.startRow
+    if (dc === 0 && dr === 0) return
+    const moved = drag.chosen.map(d => ({ ...d, col: d.col + dc, row: d.row + dr }))
+    const moving = new Set(drag.chosen.map(d => `${d.row},${d.col}`))
+    const occupied = drag.others.some(o => moved.some(d => o.row === d.row && o.col === d.col))
+    if (moved.some(d => d.col < 0 || d.col >= cols || d.row < 0 || d.row >= rows || isBlocked(d.row, d.col)) || occupied) return
+    drag.moved = true
+    drag.deltaCol = dc
+    drag.deltaRow = dr
+    setDots([...drag.others, ...moved])
+  }
+  function finishSelectedDrag() {
+    const drag = selectedDrag.current
+    if (!drag) return
+    if (drag.moved) {
+      setHistory(h => [...h.slice(-49), drag.originalDots])
+      setFuture([])
+      setSelectedDots(drag.chosen.map(d => `${d.row + drag.deltaRow},${d.col + drag.deltaCol}`))
+    }
+    selectedDrag.current = null
+  }
   return <div className="app-shell">
     <header className="topbar">
       <a className="brand" href="#"><span className="brand-mark">●</span> DOTCRAFT <i>STUDIO</i></a>
@@ -269,7 +298,7 @@ useEffect(() => {
         <section className={mode === "create" ? "editor-area create-editor" : "editor-area"}>
           <div className="editor-toolbar"><div><span className="live-dot"/> {mode === "create" ? "CREATE MODE · DOT PATTERN" : "LAYOUT MODE · BLOCKED AREAS"}</div><span>{width} × {height} mm · 100% proportions</span></div>{mode === "create" && <div className="selection-tools"><button className={selectionMode ? "selected-tool" : ""} onClick={() => { setSelectionMode(v => !v); setSelectionBox(null); setSelectedDots([]) }}>{selectionMode ? "Cancel selection" : "Select area"}</button>{selectedDots.length > 0 && <><span>{selectedDots.length} dots selected</span><button onClick={() => selectedDotAction("copy")}>Copy + offset</button><button onClick={() => selectedDotAction("recolor")}>Apply colour</button><button onClick={() => selectedDotAction("left")}>←</button><button onClick={() => selectedDotAction("right")}>→</button><button onClick={() => selectedDotAction("up")}>↑</button><button onClick={() => selectedDotAction("down")}>↓</button><button onClick={() => selectedDotAction("delete")}>Delete</button></>}</div>}
           <div className="canvas-stage">
-            <svg className={mode === "layout" ? "dot-canvas layout-mode" : "dot-canvas"} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ width: 'min(100%, 760px)', height: 'auto', aspectRatio: `${width} / ${height}`, display: 'block', pointerEvents: 'all', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); if (!p) return; if (selectionMode) { setSelectionBox({ x1:p.x, y1:p.y, x2:p.x, y2:p.y }); e.currentTarget.setPointerCapture(e.pointerId); return } paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing)); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); if (!p) return; if (selectionMode && selectionBox) { setSelectionBox(box => box ? { ...box, x2:p.x, y2:p.y } : null); return } paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null; if (selectionBox) { const minX=Math.min(selectionBox.x1,selectionBox.x2), maxX=Math.max(selectionBox.x1,selectionBox.x2), minY=Math.min(selectionBox.y1,selectionBox.y2), maxY=Math.max(selectionBox.y1,selectionBox.y2); setSelectedDots(dots.filter(d => { const x=(d.col+.5)*spacing,y=(d.row+.5)*spacing; return x>=minX && x<=maxX && y>=minY && y<=maxY }).map(d => `${d.row},${d.col}`)); setSelectionBox(null) } }} onPointerCancel={() => { obstacleDrag.current = null }}>
+            <svg className={mode === "layout" ? "dot-canvas layout-mode" : "dot-canvas"} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" style={{ width: 'min(100%, 760px)', height: 'auto', aspectRatio: `${width} / ${height}`, display: 'block', pointerEvents: 'all', background: background === 'white' ? '#fff' : background === 'custom' ? backgroundColor : 'transparent' }} onContextMenu={e => e.preventDefault()} onPointerDown={e => { if (mode === 'layout') { startObstacleDrag(e); return } const p = canvasPoint(e); if (!p) return; if (selectionMode) { setSelectionBox({ x1:p.x, y1:p.y, x2:p.x, y2:p.y }); e.currentTarget.setPointerCapture(e.pointerId); return } const row=Math.floor(p.y/spacing), col=Math.floor(p.x/spacing), key=`${row},${col}`; if (selectedDots.includes(key)) { const chosen=dots.filter(d=>selectedDots.includes(`${d.row},${d.col}`)); const moving=new Set(selectedDots); selectedDrag.current={startRow:row,startCol:col,chosen,others:dots.filter(d=>!moving.has(`${d.row},${d.col}`)),originalDots:dots,moved:false}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); return } paint(row,col); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (mode === 'layout') { moveObstacle(e); return } if (selectedDrag.current) { moveSelectedDots(e); return } if (e.buttons !== 1) return; const p = canvasPoint(e); if (!p) return; if (selectionMode && selectionBox) { setSelectionBox(box => box ? { ...box, x2:p.x, y2:p.y } : null); return } paint(Math.floor(p.y / spacing), Math.floor(p.x / spacing), true) }} onPointerUp={() => { obstacleDrag.current = null; finishSelectedDrag(); if (selectionBox) { const minX=Math.min(selectionBox.x1,selectionBox.x2), maxX=Math.max(selectionBox.x1,selectionBox.x2), minY=Math.min(selectionBox.y1,selectionBox.y2), maxY=Math.max(selectionBox.y1,selectionBox.y2); setSelectedDots(dots.filter(d => { const x=(d.col+.5)*spacing,y=(d.row+.5)*spacing; return x>=minX && x<=maxX && y>=minY && y<=maxY }).map(d => `${d.row},${d.col}`)); setSelectionBox(null) } }} onPointerCancel={() => { obstacleDrag.current = null; finishSelectedDrag() }}>
               <rect x="0" y="0" width={width} height={height} fill="transparent" pointerEvents="all"/>
               {showGrid && <g stroke="#aaa" strokeWidth=".18" opacity=".38">{Array.from({length: cols + 1}, (_,i) => <line key={'v'+i} x1={i*spacing} y1="0" x2={i*spacing} y2={height}/>)}{Array.from({length: rows + 1}, (_,i) => <line key={'h'+i} x1="0" y1={i*spacing} x2={width} y2={i*spacing}/>)}</g>}
               {obstacles.map(o => o.shape === 'circle' ? <circle key={'ob-'+o.id} data-obstacle-id={o.id} cx={o.x} cy={o.y} r={o.diameter/2} className={selectedObstacleId === o.id ? 'obstacle-shape selected' : 'obstacle-shape'}/> : <rect key={'ob-'+o.id} data-obstacle-id={o.id} x={o.x} y={o.y} width={o.width} height={o.height} className={selectedObstacleId === o.id ? 'obstacle-shape selected' : 'obstacle-shape'}/>)}{dots.map(d => <circle key={d.row+'-'+d.col} cx={(d.col+.5)*spacing} cy={(d.row+.5)*spacing} r={diameter/2} fill={d.color} stroke={selectedDots.includes(`${d.row},${d.col}`) ? '#222' : 'none'} strokeWidth={selectedDots.includes(`${d.row},${d.col}`) ? '.35' : 0} pointerEvents="none"/>)}{selectionBox && <rect x={Math.min(selectionBox.x1,selectionBox.x2)} y={Math.min(selectionBox.y1,selectionBox.y2)} width={Math.abs(selectionBox.x2-selectionBox.x1)} height={Math.abs(selectionBox.y2-selectionBox.y1)} fill="#78936b" fillOpacity=".12" stroke="#78936b" strokeDasharray="1 1" pointerEvents="none"/>}
